@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c1c1e">
-<title>家計簿</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon.svg">
+<title>家計簿</title>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}}
@@ -44,6 +44,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #modal-msg{font-size:16px;line-height:1.6;white-space:pre-line;margin-bottom:16px}
 #modal-box button{margin-top:8px}
 
+.type-tabs{display:flex;gap:4px;background:var(--border);border-radius:11px;padding:4px;margin-top:4px}
+.type-tabs button{flex:1;margin:0;padding:10px 0;background:none;color:var(--muted);font-size:16px;font-weight:600;border-radius:8px}
+.type-tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.type-tabs button:disabled{opacity:.45}
 #cal-toggle{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
 .month-nav{display:flex;gap:8px;align-items:stretch}
 .month-nav input{flex:1;min-width:0;text-align:center}
@@ -79,11 +83,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 
 <section id="add">
   <div class="card">
-    <label>種別</label>
-    <select id="f-type">
-      <option value="expense">支出</option><option value="income">収入</option>
-      <option value="charge">チャージ</option>
-    </select>
+    <div class="type-tabs" id="f-type-tabs">
+      <button type="button" data-type="expense" class="on">支出</button>
+      <button type="button" data-type="income">収入</button>
+      <button type="button" data-type="charge">チャージ</button>
+    </div>
     <label>日付</label><input type="date" id="f-date">
     <label>金額（円）</label><input type="number" id="f-amount" inputmode="numeric" min="1">
     <label id="l-cat">費目</label><select id="f-cat"></select>
@@ -205,7 +209,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v26</small></p>
+  <p style="text-align:center"><small>バージョン v27</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -767,16 +771,27 @@ function methodOptions(){
   return opts;
 }
 let editingId=null, editingType=null;
+// 入力画面の3分類タブ（支出/収入/チャージ）。日付・金額・メモは共通欄なので切替で消えない
+let fType='expense', fTypeLocked=false;
+function setType(t){
+  fType=t;
+  document.querySelectorAll('#f-type-tabs button').forEach(b=>{
+    b.classList.toggle('on',b.dataset.type===t);
+    b.disabled=fTypeLocked;
+  });
+  fillForm();
+}
+document.querySelectorAll('#f-type-tabs button').forEach(b=>b.onclick=()=>{ if(!fTypeLocked) setType(b.dataset.type); });
 function isSuicaTx(t){ return t.type==='expense'&&t.category==='交通費'&&t.memo==='Suicaチャージ'; }
 // 画面の3分類（支出/収入/チャージ）＋選択内容 → 内部種別
 function internalType(){
-  const type=$('f-type').value, cat=$('f-cat').value;
+  const type=fType, cat=$('f-cat').value;
   if(type==='expense') return cat==='証券口座へ'?'invest_out':'expense';
   if(type==='income') return cat==='証券口座から'?'invest_in':cat==='返金'?'refund':'income';
   return $('f-to').value==='suica'?'suica':'emoney_charge';
 }
 function fillForm(){
-  const type=$('f-type').value;
+  const type=fType;
   const prevCat=$('f-cat').value;
   const cats=type==='income'?INCOME_CATS:EXPENSE_CATS;
   $('f-cat').innerHTML=cats.map(c=>{
@@ -819,7 +834,6 @@ function fillForm(){
   if(prevFrom) $('tr-from').value=prevFrom;
   if(prevTrTo) $('tr-to').value=prevTrTo;
 }
-$('f-type').onchange=fillForm;
 $('f-cat').onchange=fillForm;
 $('f-date').value=today();
 $('tr-date').value=today();
@@ -835,7 +849,8 @@ $('month-next').onclick=()=>{ $('list-month').value=shiftMonth($('list-month').v
 
 function endEdit(){
   editingId=null; editingType=null;
-  $('f-type').disabled=false;
+  fTypeLocked=false;
+  document.querySelectorAll('#f-type-tabs button').forEach(b=>b.disabled=false);
   $('f-save').textContent='記録する';
   $('f-cancel-edit').style.display='none';
   $('f-amount').value=''; $('f-memo').value='';
@@ -883,9 +898,8 @@ function startEdit(t){
   editingType=isSuicaTx(t)?'suica':t.type;
   document.querySelector('[data-t="add"]').click();
   // 内部種別 → 3分類へ逆引き
-  $('f-type').value={expense:'expense',invest_out:'expense',income:'income',invest_in:'income',refund:'income',emoney_charge:'charge'}[editingType]||'charge';
-  $('f-type').disabled=true;
-  fillForm();
+  fTypeLocked=true;
+  setType({expense:'expense',invest_out:'expense',income:'income',invest_in:'income',refund:'income',emoney_charge:'charge'}[editingType]||'charge');
   $('f-date').value=t.date;
   $('f-amount').value=t.amount;
   if(editingType==='invest_out') $('f-cat').value='証券口座へ';
@@ -1306,8 +1320,8 @@ $('sync-url').value=syncMeta?.url||SYNC_DEFAULT_URL; $('sync-key').value=syncMet
 syncStatus();
 syncNow();
 
-fillForm(); render();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+setType(fType); render();
 </script>
 </body>
 </html>
