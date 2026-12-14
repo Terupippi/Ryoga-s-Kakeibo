@@ -45,6 +45,9 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #modal-box button{margin-top:8px}
 
 #cal-toggle{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
+.month-nav{display:flex;gap:8px;align-items:stretch}
+.month-nav input{flex:1;min-width:0;text-align:center}
+.month-nav button{width:auto;margin:0;padding:8px 14px;font-size:15px;white-space:nowrap}
 .cal{margin-top:12px}
 .cal-head,.cal-week{display:grid;grid-template-columns:repeat(7,1fr)}
 .cal-head div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
@@ -95,7 +98,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </section>
 
 <section id="list">
-  <div class="card"><label>月</label><input type="month" id="list-month">
+  <div class="card"><label>月</label>
+    <div class="month-nav"><button class="sub" id="month-prev">‹ 前月</button><input type="month" id="list-month"><button class="sub" id="month-next">翌月 ›</button></div>
     <button class="sub" id="cal-toggle">カレンダーを開く</button>
     <div id="calendar" class="cal" style="display:none"></div>
     <div id="txlist"></div></div>
@@ -190,7 +194,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v23</small></p>
+  <p style="text-align:center"><small>バージョン v24</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -772,6 +776,13 @@ $('f-type').onchange=fillForm;
 $('f-date').value=today();
 $('list-month').value=today().slice(0,7);
 $('list-month').onchange=render;
+function shiftMonth(ym,delta){
+  const [y,m]=(ym||today().slice(0,7)).split('-').map(Number);
+  const d=new Date(y,m-1+delta,1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+$('month-prev').onclick=()=>{ $('list-month').value=shiftMonth($('list-month').value,-1); calSelected=null; render(); };
+$('month-next').onclick=()=>{ $('list-month').value=shiftMonth($('list-month').value,1); calSelected=null; render(); };
 
 let editingId=null;
 function endEdit(){
