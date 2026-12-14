@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v47</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v48</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -127,7 +127,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   <button data-settings-page="methods"><span>支払い方法</span><span>›</span></button>
   <button data-settings-page="subscriptions"><span>サブスク登録</span><span>›</span></button>
   <button data-settings-page="initial"><span>初期残高・既存負債</span><span>›</span></button>
-  <button data-settings-page="sync"><span>クラウド同期・バックアップ</span><span>›</span></button>
+  <button data-settings-page="sync"><span>データ</span><span>›</span></button>
   <button data-settings-page="help"><span>使い方</span><span>›</span></button>
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
@@ -198,7 +198,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
 </div>
 <div class="settings-page" id="settings-page-sync" style="display:none">
-  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">クラウド同期・バックアップ</span></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">データ</span></div>
   <div class="card"><div class="label">クラウド同期</div>
     <div id="sync-status"><small>未設定</small></div>
     <div id="sync-guide" style="font-size:14px;line-height:1.7;padding-top:8px"></div>
@@ -281,15 +281,15 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>未記録の入出金がある → 銀行明細を取り込むか、手で記録する</li>
       <li>原因が分からない差額だけ → 費目「誤差脱漏」で記録して合わせる。実残高が少なければ支出、多ければ収入</li></ul></details>
     <details><summary>クラウド同期（複数端末で同じデータ）</summary>
-      <ul><li>① データが入っている端末で、設定の「① この端末で同期を始める」</li>
+      <ul><li>① データが入っている端末で、設定の「データ」で「① この端末で同期を始める」</li>
       <li>② 同じ端末で「② 別の端末を追加するコードを出す」</li>
-      <li>③ 別の端末の設定でコードを入力して「③ コードを入れてこの端末を追加」（10分以内）</li></ul>
+      <li>③ 別の端末の設定の「データ」でコードを入力して「③ コードを入れてこの端末を追加」（10分以内）</li></ul>
       <p>別の端末では①を押さないこと。①は新しい同期を始めるボタン。以後は自動で同期し、オフラインで入力した分は電波がつながり次第送られる。両方の端末で同時に編集して競合したら、どちらを残すか聞かれる。</p>
       <p>同期している端末を全部失うと、クラウドのデータに再びアクセスできない。バックアップファイルも時々書き出しておくと安全。</p></details>
     <details><summary>銀行明細の取り込みとバックアップ</summary>
-      <p>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。新規支出は費目「その他」で入るので、一覧の「編集」で直す。</p>
+      <p>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「データ」の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。新規支出は費目「その他」で入るので、一覧の「編集」で直す。</p>
       <p><small>※銀行明細の取り込みファイルは、涼雅専用の運用です。</small></p>
-      <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
+      <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「データ」の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「データ」の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
   </div>
 </div>
 </section>
@@ -1255,7 +1255,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 01:26'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 01:27'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1989,7 +1989,7 @@ function syncStatus(msg){
   $('sync-enable').style.display=on?'none':'';
   $('sync-join-area').style.display=on?'none':'';
   $('sync-guide').innerHTML=on
-    ?'この端末は同期中。入力した内容は自動でクラウドへ保存される。<br>別の端末でも同じデータを使うには、②でコードを出して、別の端末の設定でそのコードを入力する（10分以内）。'
+    ?'この端末は同期中。入力した内容は自動でクラウドへ保存される。<br>別の端末でも同じデータを使うには、②でコードを出して、別の端末の設定の「データ」でそのコードを入力する（10分以内）。'
     :'最初にやることは1つだけ。<br><b>データが入っている端末</b>で①を押す。<br>別の端末では、①ではなく③にコードを入れる。';
 }
 function syncConfig(){
