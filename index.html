@@ -134,7 +134,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>支払い記録済みのカード支出は、金額と支払い方法を編集できない。取消して入れ直す</li>
       <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。設定の「振替を記録」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
-      <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
+      <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
       <ul><li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
@@ -223,7 +223,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v35</small></p>
+  <p style="text-align:center"><small>バージョン v36</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -248,7 +248,7 @@ const INCOME_CATEGORIES = ['給与', '割り勘', 'お小遣い', '証券口座�
 function createState() {
   return {
     accounts: {},      // id -> {id, name, kind: 'bank'|'cash'|'emoney', initial}
-    cards: {},         // id -> {id, name, debitAccountId, closingDay, debitDay, debitMonthOffset}
+    cards: {},         // id -> {id, name, debitAccountId, closingDay, debitDay, debitMonthOffset} ブランド分類は持たず、名前だけの支払い先として扱う（v36）
     transactions: [],  // {id, date, type, category, amount, accountId?, cardId?, status, cancelled, memo, externalId?}
     schedules: [],     // {id, cardId, accountId, dueDate|null, amount, paidAmount, txIds:[]}
     payments: [],      // {id, date, scheduleId, accountId, amount}
@@ -263,7 +263,12 @@ function addAccount(s, { id, name, kind, initial = 0 }) {
   s.accounts[id] = { id, name, kind, initial };
   return s;
 }
-function addCard(s, card) { s.cards[card.id] = card; return s; }
+function addCard(s, card) {
+  // カードは名前だけの支払い先。ブランド等の分類は保持しない（v36）
+  const { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset } = card;
+  s.cards[id] = { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset };
+  return s;
+}
 
 // 給与振込元: 一覧取得とID→名前解決はここ1か所（UI・集計・CSVが共用）
 function salarySources(s) { return Array.isArray(s.salarySources) ? s.salarySources : []; }
@@ -561,6 +566,7 @@ function planImport(s, items) {
     ...s.payments.map(x => x.externalId).filter(Boolean),
   ]);
   const usedTx = new Set();
+  const usedSchedule = new Set(); // カードごとに別々の引き落としを、同じ支払予定へ二重に当てない
   return items.map(item => {
     if (s.openingDate && item.date < s.openingDate) return { item, action: 'before_opening' };
     if (item.externalId && seen.has(item.externalId)) return { item, action: 'duplicate' };
@@ -569,10 +575,10 @@ function planImport(s, items) {
       && (x.type === item.type || (item.type === 'expense' && x.type === 'suica_charge')));
     if (match) { usedTx.add(match.id); return { item, action: 'match', txId: match.id }; }
     if (item.type === 'expense') {
-      const sc = s.schedules.find(x => x.accountId === item.accountId
+      const sc = s.schedules.find(x => !usedSchedule.has(x.id) && x.accountId === item.accountId
         && x.amount - x.paidAmount === item.amount && x.dueDate
         && Math.abs(Date.parse(x.dueDate) - Date.parse(item.date)) <= 10 * 86400000);
-      if (sc) return { item, action: 'payment', scheduleId: sc.id };
+      if (sc) { usedSchedule.add(sc.id); return { item, action: 'payment', scheduleId: sc.id }; }
     }
     return { item, action: item.type };
   });
@@ -746,9 +752,20 @@ function migrateCategories(s) {
   return changed;
 }
 
+// v36: カードのブランド分類を削除する。名前・未払い・支払予定・引き落とし日設定はそのまま保持する
+function migrateCards(s) {
+  let changed = 0;
+  for (const card of Object.values(s.cards || {})) {
+    for (const key of ['brand', 'cardBrand', 'network', 'issuer']) {
+      if (key in card) { delete card[key]; changed++; }
+    }
+  }
+  return changed;
+}
+
 // 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
 function migrateAll(s) {
-  return migrateCategories(s) + normalizeCardScheduleSettings(s) + mergeSchedules(s);
+  return migrateCategories(s) + migrateCards(s) + normalizeCardScheduleSettings(s) + mergeSchedules(s);
 }
 
 const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,normalizeCardScheduleSettings,planImport,applyImport,migrateAll};
