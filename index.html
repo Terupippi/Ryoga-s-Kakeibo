@@ -100,8 +100,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 <section id="list">
   <div class="card"><label>月</label>
     <div class="month-nav"><button class="sub" id="month-prev">‹ 前月</button><input type="month" id="list-month"><button class="sub" id="month-next">翌月 ›</button></div>
-    <button class="sub" id="cal-toggle">カレンダーを開く</button>
-    <div id="calendar" class="cal" style="display:none"></div>
+    <button class="sub" id="cal-toggle">カレンダーを閉じる</button>
+    <div id="calendar" class="cal"></div>
     <div id="txlist"></div></div>
 </section>
 
@@ -194,7 +194,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v24</small></p>
+  <p style="text-align:center"><small>バージョン v25</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -838,7 +838,7 @@ $('f-save').onclick=()=>{
   document.querySelector('[data-t="home"]').click();
 };
 
-let calOpen=false, calSelected=null;
+let calOpen=true, calSelected=null;
 $('cal-toggle').onclick=()=>{
   calOpen=!calOpen;
   $('calendar').style.display=calOpen?'':'none';
