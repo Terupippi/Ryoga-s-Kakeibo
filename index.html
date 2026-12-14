@@ -213,6 +213,47 @@ function adjustScheduleDates(s) {
   return changed;
 }
 
+
+// 支払予定はカード×引き落とし日ごとに1件へまとめる（実際の引き落とし単位）
+function addToSchedule(s, card, dueDate, amount, txId) {
+  let sc = s.schedules.find(x => x.cardId === card.id && x.dueDate === dueDate
+    && x.accountId === card.debitAccountId && x.paidAmount === 0 && !x.initialId);
+  if (!sc) {
+    sc = { id: uid('s'), cardId: card.id, accountId: card.debitAccountId, dueDate, amount: 0, paidAmount: 0, txIds: [], txAmounts: {} };
+    s.schedules.push(sc);
+  }
+  if (!sc.txAmounts) sc.txAmounts = {};
+  sc.amount += amount;
+  if (!sc.txIds.includes(txId)) sc.txIds.push(txId);
+  sc.txAmounts[txId] = (sc.txAmounts[txId] || 0) + amount;
+  return sc;
+}
+function contribution(sc, txId, fallback) {
+  return sc.txAmounts && txId in sc.txAmounts ? sc.txAmounts[txId] : fallback;
+}
+// 既存の項目ごとの支払予定をカード×引き落とし日へ統合する（未払い分のみ）
+function mergeSchedules(s) {
+  const groups = new Map(); const rest = []; let merged = 0;
+  for (const sc of s.schedules) {
+    if (!sc.cardId || sc.paidAmount > 0 || sc.initialId || !sc.dueDate) { rest.push(sc); continue; }
+    const key = `${sc.cardId}|${sc.dueDate}|${sc.accountId}`;
+    const g = groups.get(key);
+    if (!g) {
+      if (!sc.txAmounts) { sc.txAmounts = {}; if (sc.txIds.length === 1) sc.txAmounts[sc.txIds[0]] = sc.amount; }
+      groups.set(key, sc); rest.push(sc);
+    } else {
+      g.amount += sc.amount;
+      for (const id of sc.txIds) {
+        if (!g.txIds.includes(id)) g.txIds.push(id);
+        g.txAmounts[id] = (g.txAmounts[id] || 0) + contribution(sc, id, sc.txIds.length === 1 ? sc.amount : 0);
+      }
+      merged++;
+    }
+  }
+  s.schedules = rest;
+  return merged;
+}
+
 // 通常購入: 現金・口座・デビット・電子マネーは残高減、カードは未払い増＋支払予定
 function purchase(s, { date, category, amount, accountId = null, cardId = null, memo = '' }) {
   const t = tx(s, { date, type: 'expense', category, amount, accountId, cardId, memo });
@@ -221,7 +262,7 @@ function purchase(s, { date, category, amount, accountId = null, cardId = null, 
     // 負の未払い（返金超過分）がある場合は次回請求と相殺し、支払予定をその分減らす（項目73）
     const excess = Math.max(0, -(cardPayable(s, cardId) - amount));
     const schedAmount = Math.max(0, amount - excess);
-    s.schedules.push({ id: uid('s'), cardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, date), amount: schedAmount, paidAmount: 0, txIds: [t.id] });
+    addToSchedule(s, card, estimateDueDate(card, date), schedAmount, t.id);
   }
   return t;
 }
@@ -236,7 +277,7 @@ function emoneyCharge(s, { date, amount, emoneyId, accountId = null, cardId = nu
   const t = tx(s, { date, type: 'emoney_charge', category: null, amount, accountId, cardId, emoneyId, status: 'confirmed' });
   if (cardId) {
     const card = s.cards[cardId];
-    s.schedules.push({ id: uid('s'), cardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, date), amount, paidAmount: 0, txIds: [t.id] });
+    addToSchedule(s, card, estimateDueDate(card, date), amount, t.id);
   }
   return t;
 }
@@ -272,6 +313,9 @@ function refund(s, { date, category, amount, destAccountId = null, cardId = null
       if (rest <= 0) break;
       const cut = Math.min(rest, sc.amount - sc.paidAmount);
       sc.amount -= cut; rest -= cut;
+      if (sc.txAmounts) { let c = cut;
+        for (const id of sc.txIds) { if (c <= 0) break;
+          const red = Math.min(c, sc.txAmounts[id] || 0); sc.txAmounts[id] -= red; c -= red; } }
     }
     t.excess = rest; // 負の未払い分
   }
@@ -325,7 +369,11 @@ function cancelTx(s, txId) {
   if (!t) throw new Error('tx not found');
   t.cancelled = true;
   for (const sc of s.schedules) {
-    if (sc.txIds.includes(txId) && sc.paidAmount === 0) sc.amount -= t.amount;
+    if (sc.txIds.includes(txId) && sc.paidAmount === 0) {
+      sc.amount -= contribution(sc, txId, t.amount);
+      sc.txIds = sc.txIds.filter(id => id !== txId);
+      if (sc.txAmounts) delete sc.txAmounts[txId];
+    }
   }
   return t;
 }
@@ -349,17 +397,26 @@ function editTx(s, txId, patch) {
   const newCardId = t.cardId ?? null;
   const sc = linked[0];
   if (sc && oldCardId && oldCardId === newCardId) {
-    sc.amount = Math.max(sc.paidAmount, sc.amount + (t.amount - oldAmount));
-    sc.dueDate = estimateDueDate(s.cards[newCardId], t.date);
+    const delta = t.amount - oldAmount;
+    sc.amount = Math.max(sc.paidAmount, sc.amount + delta);
+    if (!sc.txAmounts) sc.txAmounts = {};
+    sc.txAmounts[txId] = Math.max(0, contribution(sc, txId, oldAmount) + delta);
+    const nd = estimateDueDate(s.cards[newCardId], t.date);
+    if (nd !== sc.dueDate) { // 引き落とし月が変わったら付け替える
+      const amt = sc.txAmounts[txId];
+      sc.amount -= amt; sc.txIds = sc.txIds.filter(id => id !== txId); delete sc.txAmounts[txId];
+      addToSchedule(s, s.cards[newCardId], nd, amt, txId);
+    }
   } else {
     if (sc && oldCardId) {
-      sc.amount = Math.max(sc.paidAmount, sc.amount - oldAmount);
+      sc.amount = Math.max(sc.paidAmount, sc.amount - contribution(sc, txId, oldAmount));
       sc.txIds = sc.txIds.filter(id => id !== txId);
+      if (sc.txAmounts) delete sc.txAmounts[txId];
     }
     if (newCardId && (t.type === 'expense' || t.type === 'emoney_charge')) {
       const card = s.cards[newCardId];
       const excess = Math.max(0, -(cardPayable(s, newCardId) - t.amount));
-      s.schedules.push({ id: uid('s'), cardId: newCardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, t.date), amount: Math.max(0, t.amount - excess), paidAmount: 0, txIds: [t.id] });
+      addToSchedule(s, card, estimateDueDate(card, t.date), Math.max(0, t.amount - excess), t.id);
     }
   }
   return t;
@@ -480,7 +537,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -585,7 +642,7 @@ $('f-save').onclick=()=>{
 };
 
 function render(){
-  if(L.prunePayments(s)+L.adjustScheduleDates(s)>0) save();
+  if(L.prunePayments(s)+L.adjustScheduleDates(s)+L.mergeSchedules(s)>0) save();
   $('networth').textContent=yen(L.netWorth(s));
   $('balances').innerHTML=Object.values(s.accounts).map(a=>{
     const u=L.usableBalance(s,a.id,today());
@@ -597,7 +654,7 @@ function render(){
   $('schedules').innerHTML=open.length?open.map(x=>{
     const name=x.cardId?s.cards[x.cardId].name:'その他';
     const over=x.dueDate&&x.dueDate<today();
-    return `<div class="row"><span>${name} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a></span></div>`;
+    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
@@ -611,7 +668,7 @@ function render(){
   $('payhistory').innerHTML=hist.length?hist.map(p=>{
     const sc=s.schedules.find(x=>x.id===p.scheduleId);
     const name=sc&&sc.cardId?s.cards[sc.cardId].name:'支払い';
-    return `<div class="row"><span>${name} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
+    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
