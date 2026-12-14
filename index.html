@@ -31,6 +31,11 @@ nav button{flex:1;background:none;color:var(--muted);margin:0;padding:12px 0;fon
 nav button.on{color:var(--accent)}
 section{display:none}section.on{display:block}
 small{color:var(--muted)}
+details{border-bottom:1px solid var(--border);padding:10px 0}
+details:last-child{border-bottom:none}
+summary{font-weight:600;cursor:pointer}
+details p,details li{font-size:14px;line-height:1.7}
+details ul{padding-left:20px;margin:6px 0}
 input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
@@ -71,6 +76,34 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </section>
 
 <section id="settings">
+  <div class="card"><div class="label">使い方</div>
+    <details><summary>このアプリの考え方</summary>
+      <p>「何にいくら使ったか」と「いつ口座から出るか」を分けて管理する。カードで買ったら買った日に支出として記録し、引き落とし日には支出にしない（二重計上しない）。</p>
+      <ul><li>Suicaはチャージした時点で交通費。乗車時は記録しない</li>
+      <li>楽天ペイ等の電子マネーは、使った時点で支出</li>
+      <li>投資への支出・投資からの収入は生活費と分けて集計し、保有分は純資産に入れない</li></ul></details>
+    <details><summary>最初の設定</summary>
+      <p>設定の「初期残高・既存負債」で、各口座・現金・電子マネーの現在残高を入れる。すでにカード未払いがある場合は「初期未払いを追加」で登録する（収入・支出には数えられない）。</p></details>
+    <details><summary>記録のしかた</summary>
+      <ul><li>入力タブで種別・日付・金額・費目・支払い方法を選んで「記録する」</li>
+      <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
+      <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」</li>
+      <li>返金は種別「返金」で、返金先を選ぶ。返金した月のマイナス支出になる</li></ul></details>
+    <details><summary>カード引き落とし</summary>
+      <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減り、支出は増えない。</p>
+      <p>間違えて記録したら「支払い履歴」から30日以内なら取り消せる。引き落とし日が土日・祝日なら翌営業日に自動でずれる。</p></details>
+    <details><summary>クラウド同期（複数端末で同じデータ）</summary>
+      <ul><li>① データが入っている端末で、設定の「① この端末で同期を始める」</li>
+      <li>② 同じ端末で「② 別の端末を追加するコードを出す」</li>
+      <li>③ 別の端末の設定でコードを入力して「③ コードを入れてこの端末を追加」（10分以内）</li></ul>
+      <p>別の端末では①を押さないこと。①は新しい同期を始めるボタン。以後は自動で同期し、オフラインで入力した分は電波がつながり次第送られる。両方の端末で同時に編集して競合したら、どちらを残すか聞かれる。</p></details>
+    <details><summary>銀行明細の取り込み</summary>
+      <p>毎月15日に取り込みファイルが届く。設定の「銀行明細を取り込む」でファイルを選ぶと、内容が一覧表示される。確認して「選択した明細を取り込む」を押す。すでに記録済みのものは自動で除かれる。新規支出は費目「その他」で入るので、一覧の「編集」で直す。</p></details>
+    <details><summary>バックアップと復旧</summary>
+      <p>設定の「全データバックアップを書き出す」で全データをファイルに保存できる。「バックアップから復旧」でそのファイルを読み込むと、現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。</p></details>
+    <details><summary>データはどこにある？</summary>
+      <p>本体はこの端末の中。クラウド同期を有効にした場合だけ、バックアップとしてクラウドにも保存される。オフラインでも入力・集計できる。</p></details>
+  </div>
   <div class="card"><div class="label">初期残高・既存負債</div>
     <div id="initials"></div>
     <label>カード未払い（初期）</label>
