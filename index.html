@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v46</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v47</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -249,7 +249,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>交通系ICも楽天ペイ等も「チャージ」で同じように記録する（交通系ICだけ内部でチャージ時点の交通費になる）</li>
       <li>証券口座への移動は支出の費目「証券口座へ」、証券口座からの移動は収入の種類「証券口座から」で記録する</li>
       <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
-      <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」</li>
+      <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」を押し、確認で「取り消す」を選ぶ。やっぱりやめる場合は「取り消さない」を押す</li>
       <li>返金は収入の種類「その他」で記録する</li>
       <li>収入の種類が「給与」のとき、入金先は口座・現金・その他だけ選べる（カード・電子マネーは選べない）。給与以外の収入は口座・現金・電子マネー・その他から選べる</li>
       <li>入金先「その他」は、口座・現金・電子マネーのどれでもない受け皿。収入の集計には入るが、残高・純資産には入らず、ホームの「口座・残高」にも表示されない</li>
@@ -295,7 +295,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </section>
 </main>
 <div id="toast"></div>
-<div id="modal"><div id="modal-box"><div id="modal-msg"></div><button id="modal-ok">OK</button><button class="sub" id="modal-cancel">キャンセル</button></div></div>
+<div id="modal"><div id="modal-box"><div id="modal-msg"></div><button id="modal-ok">OK</button><button class="sub" id="modal-cancel">取り消さない</button></div></div>
 <nav>
   <button data-t="home" class="on">ホーム</button><button data-t="add">入力</button>
   <button data-t="list">一覧</button><button data-t="settings">設定</button>
@@ -1255,7 +1255,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 01:23'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 01:26'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1308,7 +1308,7 @@ async function checkForUpdate(){
   }
 }
 $('update-btn').onclick=checkForUpdate;
-function askConfirm(msg,okLabel='OK',cancelLabel='キャンセル'){
+function askConfirm(msg,okLabel='OK',cancelLabel='取り消さない'){
   return new Promise(resolve=>{
     $('modal-msg').textContent=msg;
     $('modal-ok').textContent=okLabel;
@@ -1751,7 +1751,7 @@ function render(){
   document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const p=s.payments.find(x=>x.id===a.dataset.undoPay);
-    if(!await askConfirm(`この支払い記録（${yen(p.amount)}）を取り消しますか？未払いに戻ります。`,'取り消す')) return;
+    if(!await askConfirm(`この支払い記録（${yen(p.amount)}）を取り消しますか？未払いに戻ります。`,'取り消す','取り消さない')) return;
     try{ L.undoPayment(s,p.id); }catch(err){ toast(err.message); return; }
     save(); render();
   });
@@ -1789,8 +1789,9 @@ function render(){
     e.preventDefault();
     startEdit(s.transactions.find(x=>x.id===a.dataset.edit));
   });
-  document.querySelectorAll('[data-cancel]').forEach(a=>a.onclick=e=>{
+  document.querySelectorAll('[data-cancel]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
+    if(!await askConfirm('この記録を取り消しますか？','取り消す','取り消さない')) return;
     L.cancelTx(s,a.dataset.cancel); save(); render();
   });
   $('initials').innerHTML=orderedAccounts().map(a=>
