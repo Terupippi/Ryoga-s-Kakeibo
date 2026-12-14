@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1c1c1e">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="家計簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.svg">
 <title>家計簿</title>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea}
@@ -78,6 +78,19 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <input type="number" id="init-amount" placeholder="金額" inputmode="numeric" style="margin-top:8px">
     <input type="date" id="init-due" style="margin-top:8px">
     <button class="sub" id="init-add">初期未払いを追加</button>
+  </div>
+  <div class="card"><div class="label">クラウドバックアップ・同期</div>
+    <div id="sync-status"><small>未設定</small></div>
+    <label>Supabase URL</label><input id="sync-url" placeholder="https://xxxx.supabase.co" autocapitalize="off">
+    <label>Supabase anon key</label><input id="sync-key" placeholder="eyJ..." autocapitalize="off">
+    <button class="sub" id="sync-enable">この端末のデータをクラウドへ保存して有効化</button>
+    <button class="sub" id="sync-pair-code" style="display:none">別の端末用ペアリングコードを発行（10分有効）</button>
+    <div id="sync-code" style="text-align:center;font-size:24px;font-weight:700;letter-spacing:2px;padding:8px"></div>
+    <label>ペアリングコードでこの端末を紐付け（この端末のデータは置き換わる）</label>
+    <input id="sync-join-code" placeholder="コードを入力" autocapitalize="characters">
+    <button class="sub" id="sync-join">コードで紐付けてデータを取り込む</button>
+    <button class="sub" id="sync-now" style="display:none">今すぐ同期</button>
+    <button class="sub" id="sync-unlink" style="display:none">この端末の紐付けを解除</button>
   </div>
   <div class="card"><div class="label">データ</div>
     <button class="sub" id="csv">CSVを書き出す</button>
@@ -614,7 +627,7 @@ function defaults(){
   return st;
 }
 try{ s=JSON.parse(localStorage.getItem(KEY))||defaults(); }catch{ s=defaults(); }
-const save=()=>localStorage.setItem(KEY,JSON.stringify(s));
+const save=()=>{localStorage.setItem(KEY,JSON.stringify(s)); if(typeof markDirty==='function') markDirty();};
 const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
@@ -737,7 +750,7 @@ function render(){
   $('payhistory').innerHTML=hist.length?hist.map(p=>{
     const sc=s.schedules.find(x=>x.id===p.scheduleId);
     const name=sc&&sc.cardId?s.cards[sc.cardId].name:'支払い';
-    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
+    return `<div class="row"><span>${name} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
@@ -826,7 +839,7 @@ $('import-apply').onclick=()=>{
   alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
 fillForm(); render();
-if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); } alert('復旧した');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); alert('復旧した');
   }catch(err){ alert('復旧できなかった: '+err.message); }
 };
 let plannedImport=[];
@@ -851,8 +864,125 @@ $('import-apply').onclick=()=>{
   render();
   alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
+
+// ---- クラウドバックアップ・同期（端末が本体、データ全体を1塊で同期） ----
+const SYNC_KEY='kakeibo-sync-v1';
+let syncMeta=null;
+try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY)); }catch{}
+let applyingRemote=false, syncTimer=null, syncBusy=false;
+const saveSyncMeta=()=>{ if(syncMeta) localStorage.setItem(SYNC_KEY,JSON.stringify(syncMeta)); else localStorage.removeItem(SYNC_KEY); };
+function syncStatus(msg){
+  const el=$('sync-status'); if(!el) return;
+  const base=!syncMeta||!syncMeta.token?'未設定':syncMeta.dirty?'未同期の変更あり':'同期済み';
+  el.innerHTML=`<small>${msg||base}${syncMeta&&syncMeta.lastSync?`（最終同期 ${syncMeta.lastSync}）`:''}</small>`;
+  const on=!!(syncMeta&&syncMeta.token);
+  for(const id of ['sync-pair-code','sync-now','sync-unlink']) $(id).style.display=on?'':'none';
+  $('sync-enable').style.display=on?'none':'';
+}
+function syncConfig(){
+  const url=($('sync-url').value||syncMeta?.url||'').trim().replace(/\/$/,'');
+  const key=($('sync-key').value||syncMeta?.anonKey||'').trim();
+  if(!url||!key) throw new Error('Supabase URLとanon keyを入れて');
+  return {url,key};
+}
+async function rpc(name,args){
+  const {url,key}=syncConfig();
+  const r=await fetch(`${url}/rest/v1/rpc/${name}`,{method:'POST',
+    headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
+    body:JSON.stringify(args)});
+  if(!r.ok) throw new Error(`クラウド接続エラー (${r.status})`);
+  return r.json();
+}
+const randHex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,'0')).join('');
+function pairingCode(){
+  const chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return [...crypto.getRandomValues(new Uint8Array(10))].map(b=>chars[b%chars.length]).join('');
+}
+function markDirty(){
+  if(!syncMeta||!syncMeta.token||applyingRemote) return;
+  syncMeta.dirty=true; saveSyncMeta(); syncStatus();
+  clearTimeout(syncTimer); syncTimer=setTimeout(()=>syncNow().catch(()=>{}),1500);
+}
+async function pushSync(force=false){
+  const res=await rpc('kakeibo_put',{p_token:syncMeta.token,p_data:s,p_base_version:force?-1:syncMeta.version});
+  if(res.ok){ syncMeta.version=res.version; syncMeta.dirty=false; syncMeta.lastSync=new Date().toLocaleString('ja-JP'); saveSyncMeta(); syncStatus(); return true; }
+  return res; // conflict
+}
+function applyRemote(data,version){
+  applyingRemote=true;
+  s=data; localStorage.setItem(KEY,JSON.stringify(s));
+  syncMeta.version=version; syncMeta.dirty=false; syncMeta.lastSync=new Date().toLocaleString('ja-JP');
+  saveSyncMeta(); fillForm(); render(); syncStatus();
+  applyingRemote=false;
+}
+async function syncNow(){
+  if(!syncMeta||!syncMeta.token||syncBusy||!navigator.onLine) return;
+  syncBusy=true;
+  try{
+    if(syncMeta.dirty){
+      const r=await pushSync();
+      if(r!==true){ // 競合: クラウド側が新しい
+        if(confirm('クラウド側にも新しい変更がある。\nOK: この端末のデータで上書きする\nキャンセル: クラウドのデータを取り込む（この端末の未同期変更は消える）')){
+          await pushSync(true);
+        }else{
+          applyRemote(r.data,r.version);
+        }
+      }
+    }else{
+      const res=await rpc('kakeibo_get',{p_token:syncMeta.token});
+      if(!res.ok) throw new Error('紐付けが見つからない');
+      if(res.version>syncMeta.version) applyRemote(res.data,res.version);
+      else { syncMeta.lastSync=new Date().toLocaleString('ja-JP'); saveSyncMeta(); syncStatus(); }
+    }
+  }catch(e){ syncStatus('同期できなかった: '+e.message); }
+  finally{ syncBusy=false; }
+}
+$('sync-enable').onclick=async()=>{
+  try{
+    const {url,key}=syncConfig();
+    const token=randHex(32);
+    const res=await rpc('kakeibo_create',{p_token:token,p_data:s});
+    if(!res.ok) throw new Error('作成できなかった');
+    syncMeta={url,anonKey:key,token,version:res.version,dirty:false,lastSync:new Date().toLocaleString('ja-JP')};
+    saveSyncMeta(); syncStatus(); alert('クラウドバックアップを有効化した');
+  }catch(e){ alert(e.message); }
+};
+$('sync-pair-code').onclick=async()=>{
+  try{
+    const code=pairingCode();
+    const res=await rpc('kakeibo_create_pairing',{p_token:syncMeta.token,p_code:code});
+    if(!res.ok) throw new Error('発行できなかった');
+    $('sync-code').textContent=code;
+    syncStatus('コードは10分有効。別の端末の設定で入力して');
+  }catch(e){ alert(e.message); }
+};
+$('sync-join').onclick=async()=>{
+  const code=$('sync-join-code').value.trim().toUpperCase();
+  if(!code){alert('コードを入れて');return;}
+  if(!confirm('この端末の現在のデータは、クラウドのデータに置き換わる。続ける？'))return;
+  try{
+    const {url,key}=syncConfig();
+    const token=randHex(32);
+    const res=await rpc('kakeibo_redeem_pairing',{p_code:code,p_new_token:token});
+    if(!res.ok) throw new Error('コードが違うか、期限切れ');
+    syncMeta={url,anonKey:key,token,version:res.version,dirty:false,lastSync:new Date().toLocaleString('ja-JP')};
+    saveSyncMeta();
+    applyRemote(res.data,res.version);
+    $('sync-code').textContent=''; alert('紐付けて取り込んだ');
+  }catch(e){ alert(e.message); }
+};
+$('sync-now').onclick=()=>syncNow();
+$('sync-unlink').onclick=()=>{
+  if(!confirm('この端末の紐付けを解除する？クラウドのデータは残る'))return;
+  syncMeta=null; saveSyncMeta(); $('sync-code').textContent=''; syncStatus();
+};
+window.addEventListener('online',()=>syncNow());
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) syncNow(); });
+if(syncMeta){ $('sync-url').value=syncMeta.url||''; $('sync-key').value=syncMeta.anonKey||''; }
+syncStatus();
+syncNow();
+
 fillForm(); render();
-if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 </script>
 </body>
 </html>
