@@ -38,6 +38,12 @@ details p,details li{font-size:14px;line-height:1.7}
 details ul{padding-left:20px;margin:6px 0}
 input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
+#toast{position:fixed;left:16px;right:16px;bottom:96px;background:#1c1c1e;color:#fff;padding:14px 16px;border-radius:12px;font-size:15px;line-height:1.5;z-index:50;display:none;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:none;align-items:center;justify-content:center;padding:24px}
+#modal-box{background:#fff;border-radius:16px;padding:20px;max-width:340px;width:100%}
+#modal-msg{font-size:16px;line-height:1.6;white-space:pre-line;margin-bottom:16px}
+#modal-box button{margin-top:8px}
+@media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
 </style>
 </head>
 <body>
@@ -164,9 +170,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v19</small></p>
+  <p style="text-align:center"><small>バージョン v20</small></p>
 </section>
 </main>
+<div id="toast"></div>
+<div id="modal"><div id="modal-box"><div id="modal-msg"></div><button id="modal-ok">OK</button><button class="sub" id="modal-cancel">キャンセル</button></div></div>
 <nav>
   <button data-t="home" class="on">ホーム</button><button data-t="add">入力</button>
   <button data-t="list">一覧</button><button data-t="settings">設定</button>
@@ -696,6 +704,19 @@ const save=()=>{localStorage.setItem(KEY,JSON.stringify(s)); if(typeof markDirty
 const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
+let toastTimer=null;
+function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
+function askConfirm(msg,okLabel='OK',cancelLabel='キャンセル'){
+  return new Promise(resolve=>{
+    $('modal-msg').textContent=msg;
+    $('modal-ok').textContent=okLabel;
+    $('modal-cancel').textContent=cancelLabel;
+    $('modal').style.display='flex';
+    const done=v=>{ $('modal').style.display='none'; resolve(v); };
+    $('modal-ok').onclick=()=>done(true);
+    $('modal-cancel').onclick=()=>done(false);
+  });
+}
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
@@ -760,28 +781,28 @@ function startEdit(t){
 $('f-save').onclick=()=>{
   const type=$('f-type').value, date=$('f-date').value, amount=parseInt($('f-amount').value,10);
   const memo=$('f-memo').value, cat=$('f-cat').value;
-  if(!date||!(amount>0)){alert('日付と金額を入れて');return;}
+  if(!date||!(amount>0)){toast('日付と金額を入れて');return;}
   const [kind,id]=$('f-method').value.split(':');
   const acc=kind==='acc'?id:null, card=kind==='card'?id:null;
   if(editingId){
-    if(['income','transfer','invest_out','invest_in'].includes(type)&&!acc){alert('口座・現金・電子マネーを選んで');return;}
+    if(['income','transfer','invest_out','invest_in'].includes(type)&&!acc){toast('口座・現金・電子マネーを選んで');return;}
     const patch={date,amount,memo,accountId:acc,cardId:card};
     if(['expense','income','refund'].includes(type)) patch.category=cat;
     if(type==='transfer'){ patch.fromId=acc; patch.toId=$('f-to').value; patch.accountId=null; patch.cardId=null; }
     if(type==='emoney_charge') patch.emoneyId=$('f-to').value;
-    try{ L.editTx(s,editingId,patch); }catch(e){ alert(e.message); return; }
+    try{ L.editTx(s,editingId,patch); }catch(e){ toast(e.message); return; }
     save(); endEdit();
     document.querySelector('[data-t="list"]').click();
     return;
   }
   if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
-  else if(type==='income'){ if(!acc){alert('入金先は口座・現金・電子マネーを選んで');return;} L.income(s,{date,category:cat,amount,accountId:acc}); }
+  else if(type==='income'){ if(!acc){toast('入金先は口座・現金・電子マネーを選んで');return;} L.income(s,{date,category:cat,amount,accountId:acc}); }
   else if(type==='suica') L.suicaCharge(s,{date,amount,accountId:acc,cardId:card});
   else if(type==='emoney_charge') L.emoneyCharge(s,{date,amount,emoneyId:$('f-to').value,accountId:acc,cardId:card});
   else if(type==='refund') L.refund(s,{date,category:cat,amount,destAccountId:acc,cardId:card});
-  else if(type==='transfer'){ if(!acc){alert('振替元は口座・現金・電子マネーを選んで');return;} L.transfer(s,{date,amount,fromId:acc,toId:$('f-to').value}); }
-  else if(type==='invest_out'){ if(!acc){alert('出金元を選んで');return;} L.investBuy(s,{date,amount,accountId:acc}); }
-  else if(type==='invest_in'){ if(!acc){alert('入金先を選んで');return;} L.investSell(s,{date,amount,accountId:acc}); }
+  else if(type==='transfer'){ if(!acc){toast('振替元は口座・現金・電子マネーを選んで');return;} L.transfer(s,{date,amount,fromId:acc,toId:$('f-to').value}); }
+  else if(type==='invest_out'){ if(!acc){toast('出金元を選んで');return;} L.investBuy(s,{date,amount,accountId:acc}); }
+  else if(type==='invest_in'){ if(!acc){toast('入金先を選んで');return;} L.investSell(s,{date,amount,accountId:acc}); }
   save(); $('f-amount').value=''; $('f-memo').value='';
   document.querySelector('[data-t="home"]').click();
 };
@@ -801,20 +822,20 @@ function render(){
     const over=x.dueDate&&x.dueDate<today();
     return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
   }).join(''):'<small>なし</small>';
-  document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=e=>{
+  document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const sc=s.schedules.find(x=>x.id===a.dataset.pay);
     const amount=sc.amount-sc.paidAmount;
     const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
-    if(!confirm(`${name} ${yen(amount)} の引き落としが完了しましたか？`)) return;
+    if(!await askConfirm(`${name} ${yen(amount)} の引き落としが完了しましたか？`,'完了した')) return;
     L.recordPayment(s,{date:today(),scheduleId:sc.id,amount}); save(); render();
   });
-  document.querySelectorAll('[data-del-sched]').forEach(a=>a.onclick=e=>{
+  document.querySelectorAll('[data-del-sched]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const sc=s.schedules.find(x=>x.id===a.dataset.delSched);
     const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
-    if(!confirm(`${name} ${yen(sc.amount-sc.paidAmount)} は未払いですが、削除しますか？\nこの支払予定に含まれる購入記録も取消になります。`)) return;
-    try{ L.deleteSchedule(s,sc.id); }catch(err){ alert(err.message); return; }
+    if(!await askConfirm(`${name} ${yen(sc.amount-sc.paidAmount)} は未払いですが、削除しますか？\nこの支払予定に含まれる購入記録も取消になります。`,'削除する')) return;
+    try{ L.deleteSchedule(s,sc.id); }catch(err){ toast(err.message); return; }
     save(); render();
   });
   const hist=[...s.payments].sort((a,b)=>(b.recordedAt||b.date).localeCompare(a.recordedAt||a.date));
@@ -823,11 +844,11 @@ function render(){
     const name=sc&&sc.cardId?s.cards[sc.cardId].name:'支払い';
     return `<div class="row"><span>${name} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
   }).join(''):'<small>なし</small>';
-  document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=e=>{
+  document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const p=s.payments.find(x=>x.id===a.dataset.undoPay);
-    if(!confirm(`この支払い記録（${yen(p.amount)}）を取り消しますか？未払いに戻ります。`)) return;
-    try{ L.undoPayment(s,p.id); }catch(err){ alert(err.message); return; }
+    if(!await askConfirm(`この支払い記録（${yen(p.amount)}）を取り消しますか？未払いに戻ります。`,'取り消す')) return;
+    try{ L.undoPayment(s,p.id); }catch(err){ toast(err.message); return; }
     save(); render();
   });
   const m=L.monthlySummary(s,today().slice(0,7));
@@ -859,12 +880,12 @@ function render(){
   const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
     `<div class="row"><span>${a.name}</span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
-  document.querySelectorAll('[data-del-emoney]').forEach(a=>a.onclick=e=>{
+  document.querySelectorAll('[data-del-emoney]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delEmoney;
     const used=s.transactions.some(x=>!x.cancelled&&(x.accountId===id||x.emoneyId===id||x.fromId===id||x.toId===id));
-    if(used){alert('記録があるため削除できない。残高を0にして残して');return;}
-    if(!confirm(`${s.accounts[id].name} を削除する？`))return;
+    if(used){toast('記録があるため削除できない。残高を0にして残して');return;}
+    if(!await askConfirm(`${s.accounts[id].name} を削除する？`,'削除する'))return;
     delete s.accounts[id]; save(); fillForm(); render();
   });
   const presets=['PayPay','楽天ペイ','d払い','au PAY','メルペイ'].filter(n=>!emoneys.some(a=>a.name===n));
@@ -875,7 +896,7 @@ function render(){
 }
 function addEmoney(name){
   name=(name||'').trim(); if(!name)return;
-  if(Object.values(s.accounts).some(a=>a.name===name)){alert('すでにある');return;}
+  if(Object.values(s.accounts).some(a=>a.name===name)){toast('すでにある');return;}
   const id='em-'+Date.now().toString(36);
   L.addAccount(s,{id,name,kind:'emoney',initial:0});
   save(); fillForm(); render();
@@ -898,10 +919,10 @@ $('emoney-add').onclick=()=>{ addEmoney($('emoney-name').value); $('emoney-name'
 $('opening-date').onchange=()=>{ s.openingDate=$('opening-date').value||null; save(); render(); };
 $('init-add').onclick=()=>{
   const amount=parseInt($('init-amount').value,10);
-  if(!(amount>0)){alert('金額を入れて');return;}
+  if(!(amount>0)){toast('金額を入れて');return;}
   const card=s.cards[$('init-card').value];
   L.addInitialLiability(s,{cardId:card.id,amount,accountId:card.debitAccountId,dueDate:$('init-due').value||null});
-  save(); render(); alert('追加した');
+  save(); render(); toast('追加した');
 };
 function download(name,text,type='text/plain'){
   $('export-text').value=text;
@@ -924,7 +945,7 @@ $('restore').onchange=async e=>{
   try{
     const data=JSON.parse(await f.text());
     if(data.version!==1||!data.state) throw new Error('形式が違う');
-    if(!confirm('現在のデータを置き換えて復旧する？'))return;
+    if(!await askConfirm('現在のデータを置き換えて復旧する？','復旧する'))return;
     s=data.state; save(); let plannedImport=[];
 $('bank-import').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -938,17 +959,17 @@ $('bank-import').onchange=async e=>{
       return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${['duplicate','before_opening'].includes(pl.action)?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
     }).join('')||'<small>明細なし</small>';
     $('import-apply').style.display=plannedImport.some(pl=>!['duplicate','before_opening'].includes(pl.action))?'':'none';
-  }catch(err){ alert('読み込めなかった: '+err.message); }
+  }catch(err){ toast('読み込めなかった: '+err.message); }
 };
 $('import-apply').onclick=()=>{
   const sel=[...document.querySelectorAll('[data-imp]:checked')].map(c=>plannedImport[Number(c.dataset.imp)]);
   const c=L.applyImport(s,sel);
   save(); plannedImport=[]; $('import-list').innerHTML=''; $('import-apply').style.display='none'; $('bank-import').value='';
   render();
-  alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
+  toast(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
-fillForm(); render(); alert('復旧した');
-  }catch(err){ alert('復旧できなかった: '+err.message); }
+fillForm(); render(); toast('復旧した');
+  }catch(err){ toast('復旧できなかった: '+err.message); }
 };
 let plannedImport=[];
 $('bank-import').onchange=async e=>{
@@ -963,14 +984,14 @@ $('bank-import').onchange=async e=>{
       return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${['duplicate','before_opening'].includes(pl.action)?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
     }).join('')||'<small>明細なし</small>';
     $('import-apply').style.display=plannedImport.some(pl=>!['duplicate','before_opening'].includes(pl.action))?'':'none';
-  }catch(err){ alert('読み込めなかった: '+err.message); }
+  }catch(err){ toast('読み込めなかった: '+err.message); }
 };
 $('import-apply').onclick=()=>{
   const sel=[...document.querySelectorAll('[data-imp]:checked')].map(c=>plannedImport[Number(c.dataset.imp)]);
   const c=L.applyImport(s,sel);
   save(); plannedImport=[]; $('import-list').innerHTML=''; $('import-apply').style.display='none'; $('bank-import').value='';
   render();
-  alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
+  toast(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
 
 // ---- クラウドバックアップ・同期（端末が本体、データ全体を1塊で同期） ----
@@ -1036,7 +1057,7 @@ async function syncNow(){
     if(syncMeta.dirty){
       const r=await pushSync();
       if(r!==true){ // 競合: クラウド側が新しい
-        if(confirm('クラウド側にも新しい変更がある。\nOK: この端末のデータで上書きする\nキャンセル: クラウドのデータを取り込む（この端末の未同期変更は消える）')){
+        if(await askConfirm('クラウド側にも新しい変更がある。','この端末で上書きする','クラウドを取り込む')){
           await pushSync(true);
         }else{
           applyRemote(r.data,r.version);
@@ -1058,8 +1079,8 @@ $('sync-enable').onclick=async()=>{
     const res=await rpc('kakeibo_create',{p_token:token,p_data:s});
     if(!res.ok) throw new Error('作成できなかった');
     syncMeta={url,anonKey:key,token,version:res.version,dirty:false,lastSync:new Date().toLocaleString('ja-JP')};
-    saveSyncMeta(); syncStatus(); alert('クラウドバックアップを有効化した');
-  }catch(e){ alert(e.message); }
+    saveSyncMeta(); syncStatus(); toast('クラウドバックアップを有効化した');
+  }catch(e){ toast(e.message); }
 };
 $('sync-pair-code').onclick=async()=>{
   try{
@@ -1068,12 +1089,12 @@ $('sync-pair-code').onclick=async()=>{
     if(!res.ok) throw new Error('発行できなかった');
     $('sync-code').textContent=code;
     syncStatus('コードは10分有効。別の端末の設定で入力して');
-  }catch(e){ alert(e.message); }
+  }catch(e){ toast(e.message); }
 };
 $('sync-join').onclick=async()=>{
   const code=$('sync-join-code').value.trim().toUpperCase();
-  if(!code){alert('コードを入れて');return;}
-  if(!confirm('この端末の現在のデータは、クラウドのデータに置き換わる。続ける？'))return;
+  if(!code){toast('コードを入れて');return;}
+  if(!await askConfirm('この端末の現在のデータは、クラウドのデータに置き換わる。続ける？','続ける'))return;
   try{
     const {url,key}=syncConfig();
     const token=randHex(32);
@@ -1082,12 +1103,12 @@ $('sync-join').onclick=async()=>{
     syncMeta={url,anonKey:key,token,version:res.version,dirty:false,lastSync:new Date().toLocaleString('ja-JP')};
     saveSyncMeta();
     applyRemote(res.data,res.version);
-    $('sync-code').textContent=''; alert('紐付けて取り込んだ');
-  }catch(e){ alert(e.message); }
+    $('sync-code').textContent=''; toast('紐付けて取り込んだ');
+  }catch(e){ toast(e.message); }
 };
 $('sync-now').onclick=()=>syncNow();
-$('sync-unlink').onclick=()=>{
-  if(!confirm('この端末の紐付けを解除する？クラウドのデータは残る'))return;
+$('sync-unlink').onclick=async()=>{
+  if(!await askConfirm('この端末の紐付けを解除する？クラウドのデータは残る','解除する'))return;
   syncMeta=null; saveSyncMeta(); $('sync-code').textContent=''; syncStatus();
 };
 window.addEventListener('online',()=>syncNow());
