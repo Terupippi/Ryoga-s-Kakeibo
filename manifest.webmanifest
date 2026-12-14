@@ -1,0 +1,17 @@
+{
+  "name": "家計簿",
+  "short_name": "家計簿",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#1c1c1e",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

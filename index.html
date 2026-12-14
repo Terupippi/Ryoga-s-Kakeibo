@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1c1e">
+<title>家計簿</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--text);padding-bottom:76px}
+header{padding:20px 16px 8px}h1{font-size:28px;margin:0}
+main{padding:8px 16px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
+.big{font-size:32px;font-weight:700}.label{color:var(--muted);font-size:13px}
+.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
+.row:last-child{border-bottom:none}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-size:16px}
+button{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:13px;width:100%;font-size:16px;font-weight:600;margin-top:16px}
+button.sub{background:var(--border);color:var(--text)}
+.tx{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.tx .meta{color:var(--muted);font-size:12px}
+.neg{color:var(--red)}.pos{color:var(--green)}.warn{color:#ff9500}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--muted);margin:0;padding:12px 0;font-size:13px;border-radius:0}
+nav button.on{color:var(--accent)}
+section{display:none}section.on{display:block}
+small{color:var(--muted)}
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+</style>
+</head>
+<body>
+<header><h1>家計簿</h1></header>
+<main>
+<section id="home" class="on">
+  <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
+  <div class="card"><div class="label">口座・残高</div><div id="balances"></div></div>
+  <div class="card"><div class="label">支払予定（未払い）</div><div id="schedules"></div></div>
+  <div class="card"><div class="label">今月</div><div id="month"></div></div>
+</section>
+
+<section id="add">
+  <div class="card">
+    <label>種別</label>
+    <select id="f-type">
+      <option value="expense">支出</option><option value="income">収入</option>
+      <option value="suica">Suicaチャージ</option><option value="emoney_charge">電子マネーチャージ</option>
+      <option value="refund">返金</option><option value="transfer">振替</option>
+      <option value="invest_out">投資への支出</option><option value="invest_in">投資からの収入</option>
+    </select>
+    <label>日付</label><input type="date" id="f-date">
+    <label>金額（円）</label><input type="number" id="f-amount" inputmode="numeric" min="1">
+    <label id="l-cat">費目</label><select id="f-cat"></select>
+    <label id="l-method">支払い方法</label><select id="f-method"></select>
+    <label id="l-to" style="display:none">振替先</label><select id="f-to" style="display:none"></select>
+    <label>メモ</label><input id="f-memo">
+    <button id="f-save">記録する</button>
+  </div>
+</section>
+
+<section id="list">
+  <div class="card"><label>月</label><input type="month" id="list-month"><div id="txlist"></div></div>
+</section>
+
+<section id="settings">
+  <div class="card"><div class="label">初期残高・既存負債</div>
+    <div id="initials"></div>
+    <label>カード未払い（初期）</label>
+    <select id="init-card"></select>
+    <input type="number" id="init-amount" placeholder="金額" inputmode="numeric" style="margin-top:8px">
+    <input type="date" id="init-due" style="margin-top:8px">
+    <button class="sub" id="init-add">初期未払いを追加</button>
+  </div>
+  <div class="card"><div class="label">データ</div>
+    <button class="sub" id="csv">CSVを書き出す</button>
+    <button class="sub" id="backup">全データバックアップを書き出す</button>
+    <label>バックアップから復旧</label><input type="file" id="restore" accept=".json">
+    <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
+    <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
+  </div>
+</section>
+</main>
+<nav>
+  <button data-t="home" class="on">ホーム</button><button data-t="add">入力</button>
+  <button data-t="list">一覧</button><button data-t="settings">設定</button>
+</nav>
+
+<script>
+// 家計簿アプリ 計算コア（仕様書v3 項目68〜83準拠）
+// 3層構造: 取引(transactions) / 支払予定(schedules) / 実際の支払い(payments)
+// 残高はすべて取引・初期値から導出し、取得残高で上書きしない（項目68）
+
+let seq = 0;
+const uid = (p) => `${p}${++seq}`;
+
+function createState() {
+  return {
+    accounts: {},      // id -> {id, name, kind: 'bank'|'cash'|'emoney', initial}
+    cards: {},         // id -> {id, name, debitAccountId, closingDay, debitDay, debitMonthOffset}
+    transactions: [],  // {id, date, type, category, amount, accountId?, cardId?, status, cancelled, memo, externalId?}
+    schedules: [],     // {id, cardId, accountId, dueDate|null, amount, paidAmount, txIds:[]}
+    payments: [],      // {id, date, scheduleId, accountId, amount}
+    initialLiabilities: [], // {id, cardId?, kind, amount, accountId, dueDate|null}
+  };
+}
+
+function addAccount(s, { id, name, kind, initial = 0 }) {
+  s.accounts[id] = { id, name, kind, initial };
+  return s;
+}
+function addCard(s, card) { s.cards[card.id] = card; return s; }
+
+// 初期負債（項目69）: 収入・支出に含めない
+function addInitialLiability(s, { cardId = null, kind = 'card', amount, accountId, dueDate = null }) {
+  const l = { id: uid('l'), cardId, kind, amount, accountId, dueDate };
+  s.initialLiabilities.push(l);
+  if (dueDate) s.schedules.push({ id: uid('s'), cardId, accountId, dueDate, amount, paidAmount: 0, txIds: [], initialId: l.id });
+  return l;
+}
+
+function tx(s, t) {
+  const r = { id: uid('t'), status: 'unconfirmed', cancelled: false, memo: '', ...t };
+  s.transactions.push(r);
+  return r;
+}
+
+// カード支払予定日の推定（項目70）: 締め日以前なら当月締め、以降なら翌月締め
+function estimateDueDate(card, purchaseDate) {
+  const d = new Date(purchaseDate + 'T00:00:00Z');
+  let y = d.getUTCFullYear(), m = d.getUTCMonth();
+  if (d.getUTCDate() > card.closingDay) m += 1;
+  m += card.debitMonthOffset;
+  const due = new Date(Date.UTC(y, m, card.debitDay));
+  return due.toISOString().slice(0, 10);
+}
+
+// 通常購入: 現金・口座・デビット・電子マネーは残高減、カードは未払い増＋支払予定
+function purchase(s, { date, category, amount, accountId = null, cardId = null, memo = '' }) {
+  const t = tx(s, { date, type: 'expense', category, amount, accountId, cardId, memo });
+  if (cardId) {
+    const card = s.cards[cardId];
+    // 負の未払い（返金超過分）がある場合は次回請求と相殺し、支払予定をその分減らす（項目73）
+    const excess = Math.max(0, -(cardPayable(s, cardId) - amount));
+    const schedAmount = Math.max(0, amount - excess);
+    s.schedules.push({ id: uid('s'), cardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, date), amount: schedAmount, paidAmount: 0, txIds: [t.id] });
+  }
+  return t;
+}
+
+// Suicaチャージ（項目21・22・82）: チャージ時点で交通費、残高は資産に含めない
+function suicaCharge(s, { date, amount, accountId = null, cardId = null }) {
+  return purchase(s, { date, category: '交通費', amount, accountId, cardId, memo: 'Suicaチャージ' });
+}
+
+// 電子マネーチャージ（項目82）: 銀行からは振替、カードからは残高と未払いの同額増加。支出ではない
+function emoneyCharge(s, { date, amount, emoneyId, accountId = null, cardId = null }) {
+  const t = tx(s, { date, type: 'emoney_charge', category: null, amount, accountId, cardId, emoneyId, status: 'confirmed' });
+  if (cardId) {
+    const card = s.cards[cardId];
+    s.schedules.push({ id: uid('s'), cardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, date), amount, paidAmount: 0, txIds: [t.id] });
+  }
+  return t;
+}
+
+function income(s, { date, category, amount, accountId }) {
+  return tx(s, { date, type: 'income', category, amount, accountId });
+}
+
+// 振替（項目76）: 支出にも収入にも含めない
+function transfer(s, { date, amount, fromId, toId, fee = 0 }) {
+  const t = tx(s, { date, type: 'transfer', category: null, amount, fromId, toId, status: 'confirmed' });
+  if (fee > 0) purchase(s, { date, category: '手数料', amount: fee, accountId: fromId });
+  return t;
+}
+
+// 投資（項目83）: 生活費と分けて別集計、保有資産は純資産に含めない
+function investBuy(s, { date, amount, accountId }) {
+  return tx(s, { date, type: 'invest_out', category: '投資への支出', amount, accountId, status: 'confirmed' });
+}
+function investSell(s, { date, amount, accountId }) {
+  return tx(s, { date, type: 'invest_in', category: '投資からの収入', amount, accountId, status: 'confirmed' });
+}
+
+// 返金（項目73・B2）: 返金月に同費目のマイナス支出。カード相殺は未払いと支払予定を減らす
+function refund(s, { date, category, amount, destAccountId = null, cardId = null, originalTxId = null }) {
+  const t = tx(s, { date, type: 'refund', category, amount, accountId: destAccountId, cardId, originalTxId, status: 'confirmed' });
+  if (cardId) {
+    // 対応する支払予定を古い順に減らす。超過分は負の未払いとして残る（スケジュールには載せない）
+    let rest = amount;
+    const open = s.schedules.filter(x => x.cardId === cardId && x.amount - x.paidAmount > 0)
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+    for (const sc of open) {
+      if (rest <= 0) break;
+      const cut = Math.min(rest, sc.amount - sc.paidAmount);
+      sc.amount -= cut; rest -= cut;
+    }
+    t.excess = rest; // 負の未払い分
+  }
+  return t;
+}
+
+// 実際の支払い記録（C2・項目68）: 銀行残高と負債を同時に減らす。支出は増やさない
+function recordPayment(s, { date, scheduleId, amount }) {
+  const sc = s.schedules.find(x => x.id === scheduleId);
+  if (!sc) throw new Error('schedule not found');
+  const p = { id: uid('p'), date, scheduleId, accountId: sc.accountId, amount };
+  s.payments.push(p);
+  sc.paidAmount += amount;
+  return p;
+}
+
+// 取消（項目75）: 集計・残高・支払予定から除外
+function cancelTx(s, txId) {
+  const t = s.transactions.find(x => x.id === txId);
+  if (!t) throw new Error('tx not found');
+  t.cancelled = true;
+  for (const sc of s.schedules) {
+    if (sc.txIds.includes(txId) && sc.paidAmount === 0) sc.amount -= t.amount;
+  }
+  return t;
+}
+
+// 誤差脱漏（項目74）: 純資産が減る方向は支出、増える方向は収入
+function adjustDifference(s, { date, accountId, actualBalance }) {
+  const calc = accountBalance(s, accountId);
+  const diff = actualBalance - calc;
+  if (diff === 0) return null;
+  return tx(s, {
+    date, type: diff < 0 ? 'expense' : 'income', category: '誤差脱漏',
+    amount: Math.abs(diff), accountId, status: 'confirmed',
+  });
+}
+
+// 銀行明細の取り込み（項目71）: externalIdで重複防止、未記録分だけ返す
+function importBankTx(s, items) {
+  const seen = new Set(s.transactions.map(t => t.externalId).filter(Boolean));
+  const added = [];
+  for (const it of items) {
+    if (it.externalId && seen.has(it.externalId)) continue;
+    added.push(tx(s, { ...it, status: 'confirmed' }));
+    if (it.externalId) seen.add(it.externalId);
+  }
+  return added;
+}
+
+// ---- 残高導出 ----
+function accountBalance(s, accountId) {
+  const a = s.accounts[accountId];
+  let bal = a.initial;
+  for (const t of s.transactions) {
+    if (t.cancelled) continue;
+    if (t.type === 'expense' && t.accountId === accountId) bal -= t.amount;
+    else if (t.type === 'income' && t.accountId === accountId) bal += t.amount;
+    else if (t.type === 'refund' && t.accountId === accountId) bal += t.amount;
+    else if (t.type === 'invest_out' && t.accountId === accountId) bal -= t.amount;
+    else if (t.type === 'invest_in' && t.accountId === accountId) bal += t.amount;
+    else if (t.type === 'emoney_charge') {
+      if (t.accountId === accountId) bal -= t.amount;
+      if (t.emoneyId === accountId) bal += t.amount;
+    } else if (t.type === 'transfer') {
+      if (t.fromId === accountId) bal -= t.amount;
+      if (t.toId === accountId) bal += t.amount;
+    }
+  }
+  for (const p of s.payments) if (p.accountId === accountId) bal -= p.amount;
+  return bal;
+}
+
+// カード未払い（符号付き。負の未払いを含む）
+function cardPayable(s, cardId) {
+  let v = 0;
+  for (const l of s.initialLiabilities) if (l.cardId === cardId) v += l.amount;
+  for (const t of s.transactions) {
+    if (t.cancelled || t.cardId !== cardId) continue;
+    if (t.type === 'expense' || t.type === 'emoney_charge') v += t.amount;
+    else if (t.type === 'refund') v -= t.amount;
+  }
+  for (const p of s.payments) {
+    const sc = s.schedules.find(x => x.id === p.scheduleId);
+    if (sc && sc.cardId === cardId) v -= p.amount;
+  }
+  return v;
+}
+
+function otherLiabilities(s) {
+  let v = 0;
+  for (const l of s.initialLiabilities) if (!l.cardId) v += l.amount;
+  for (const p of s.payments) {
+    const sc = s.schedules.find(x => x.id === p.scheduleId);
+    if (sc && !sc.cardId) v -= p.amount;
+  }
+  return v;
+}
+
+// 管理対象の純資産（投資保有分を除く。項目29・82・83）
+function netWorth(s) {
+  let assets = 0;
+  for (const id of Object.keys(s.accounts)) assets += accountBalance(s, id);
+  let liab = otherLiabilities(s);
+  for (const id of Object.keys(s.cards)) liab += cardPayable(s, id);
+  return assets - liab;
+}
+
+// 実質使える残高（A2・項目31・68）: 今日〜30日後と期限超過の未払い分を控除。日付未定は警告のみ
+function usableBalance(s, accountId, today) {
+  const bal = accountBalance(s, accountId);
+  const limit = new Date(today + 'T00:00:00Z'); limit.setUTCDate(limit.getUTCDate() + 30);
+  const limitStr = limit.toISOString().slice(0, 10);
+  let deduct = 0, undated = 0, overdue = 0;
+  for (const sc of s.schedules) {
+    if (sc.accountId !== accountId) continue;
+    const unpaid = Math.max(0, sc.amount - sc.paidAmount);
+    if (unpaid === 0) continue;
+    if (!sc.dueDate) { undated += unpaid; continue; }
+    if (sc.dueDate < today) { deduct += unpaid; overdue += unpaid; }
+    else if (sc.dueDate <= limitStr) deduct += unpaid;
+  }
+  return { balance: bal, usable: bal - deduct, deduct, overdue, undated };
+}
+
+// 月次集計（項目32・83）: 購入日基準。投資は別集計。返金は返金月のマイナス支出
+function monthlySummary(s, ym) {
+  const byCategory = {}; let expense = 0, incomeTotal = 0, investOut = 0, investIn = 0;
+  for (const t of s.transactions) {
+    if (t.cancelled || !t.date.startsWith(ym)) continue;
+    if (t.type === 'expense') { byCategory[t.category] = (byCategory[t.category] || 0) + t.amount; expense += t.amount; }
+    else if (t.type === 'refund') { byCategory[t.category] = (byCategory[t.category] || 0) - t.amount; expense -= t.amount; }
+    else if (t.type === 'income') incomeTotal += t.amount;
+    else if (t.type === 'invest_out') investOut += t.amount;
+    else if (t.type === 'invest_in') investIn += t.amount;
+  }
+  return { byCategory, expense, income: incomeTotal, investOut, investIn };
+}
+
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,cancelTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
+const KEY='kakeibo-v1';
+const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
+const INCOME_CATS=['給与','その他収入','誤差脱漏'];
+let s;
+function defaults(){
+  const st=L.createState();
+  L.addAccount(st,{id:'rakuten-bank',name:'楽天銀行',kind:'bank',initial:0});
+  L.addAccount(st,{id:'yucho',name:'ゆうちょ銀行',kind:'bank',initial:0});
+  L.addAccount(st,{id:'cash',name:'現金',kind:'cash',initial:0});
+  L.addAccount(st,{id:'rpay',name:'楽天ペイ',kind:'emoney',initial:0});
+  L.addCard(st,{id:'rakuten-jcb',name:'楽天JCB',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
+  L.addCard(st,{id:'paypay-visa',name:'PayPay VISA',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
+  return st;
+}
+try{ s=JSON.parse(localStorage.getItem(KEY))||defaults(); }catch{ s=defaults(); }
+const save=()=>localStorage.setItem(KEY,JSON.stringify(s));
+const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
+const today=()=>new Date().toLocaleDateString('sv-SE');
+const $=id=>document.getElementById(id);
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.t));
+  render();
+});
+
+function methodOptions(){
+  const opts=[];
+  for(const a of Object.values(s.accounts)) opts.push([`acc:${a.id}`,a.name]);
+  for(const c of Object.values(s.cards)) opts.push([`card:${c.id}`,c.name]);
+  return opts;
+}
+function fillForm(){
+  const type=$('f-type').value;
+  const cats=type==='income'?INCOME_CATS:CATEGORIES;
+  $('f-cat').innerHTML=cats.map(c=>`<option>${c}</option>`).join('');
+  const showCat=['expense','income','refund'].includes(type);
+  $('l-cat').style.display=$('f-cat').style.display=showCat?'':'none';
+  const prev=$('f-method').value;
+  $('f-method').innerHTML=methodOptions().map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
+  if(prev) $('f-method').value=prev;
+  $('f-to').innerHTML=Object.values(s.accounts).map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  const isTransfer=type==='transfer';
+  $('l-to').style.display=$('f-to').style.display=isTransfer?'':'none';
+  $('l-method').textContent=isTransfer?'振替元':type==='emoney_charge'?'チャージ元':type==='refund'?'返金先':'支払い方法';
+}
+$('f-type').onchange=fillForm;
+$('f-date').value=today();
+$('list-month').value=today().slice(0,7);
+$('list-month').onchange=render;
+
+$('f-save').onclick=()=>{
+  const type=$('f-type').value, date=$('f-date').value, amount=parseInt($('f-amount').value,10);
+  const memo=$('f-memo').value, cat=$('f-cat').value;
+  if(!date||!(amount>0)){alert('日付と金額を入れて');return;}
+  const [kind,id]=$('f-method').value.split(':');
+  const acc=kind==='acc'?id:null, card=kind==='card'?id:null;
+  if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
+  else if(type==='income'){ if(!acc){alert('入金先は口座・現金・電子マネーを選んで');return;} L.income(s,{date,category:cat,amount,accountId:acc}); }
+  else if(type==='suica') L.suicaCharge(s,{date,amount,accountId:acc,cardId:card});
+  else if(type==='emoney_charge') L.emoneyCharge(s,{date,amount,emoneyId:'rpay',accountId:acc,cardId:card});
+  else if(type==='refund') L.refund(s,{date,category:cat,amount,destAccountId:acc,cardId:card});
+  else if(type==='transfer'){ if(!acc){alert('振替元は口座・現金・電子マネーを選んで');return;} L.transfer(s,{date,amount,fromId:acc,toId:$('f-to').value}); }
+  else if(type==='invest_out'){ if(!acc){alert('出金元を選んで');return;} L.investBuy(s,{date,amount,accountId:acc}); }
+  else if(type==='invest_in'){ if(!acc){alert('入金先を選んで');return;} L.investSell(s,{date,amount,accountId:acc}); }
+  save(); $('f-amount').value=''; $('f-memo').value='';
+  document.querySelector('[data-t="home"]').click();
+};
+
+function render(){
+  $('networth').textContent=yen(L.netWorth(s));
+  $('balances').innerHTML=Object.values(s.accounts).map(a=>{
+    const u=L.usableBalance(s,a.id,today());
+    const extra=a.kind==='bank'?`<div class="meta"><small>実質使える残高 ${yen(u.usable)}${u.overdue?` ／ <span class="warn">期限超過 ${yen(u.overdue)}</span>`:''}</small></div>`:'';
+    return `<div class="row"><span>${a.name}${extra}</span><b>${yen(u.balance)}</b></div>`;
+  }).join('')+Object.values(s.cards).map(c=>
+    `<div class="row"><span>${c.name} 未払い</span><b>${yen(L.cardPayable(s,c.id))}</b></div>`).join('');
+  const open=s.schedules.filter(x=>x.amount-x.paidAmount>0).sort((a,b)=>(a.dueDate||'').localeCompare(b.dueDate||''));
+  $('schedules').innerHTML=open.length?open.map(x=>{
+    const name=x.cardId?s.cards[x.cardId].name:'その他';
+    const over=x.dueDate&&x.dueDate<today();
+    return `<div class="row"><span>${name} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a></span></div>`;
+  }).join(''):'<small>なし</small>';
+  document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    const sc=s.schedules.find(x=>x.id===a.dataset.pay);
+    L.recordPayment(s,{date:today(),scheduleId:sc.id,amount:sc.amount-sc.paidAmount}); save(); render();
+  });
+  const m=L.monthlySummary(s,today().slice(0,7));
+  $('month').innerHTML=
+    `<div class="row"><span>支出</span><b>${yen(m.expense)}</b></div>`+
+    `<div class="row"><span>収入</span><b>${yen(m.income)}</b></div>`+
+    `<div class="row"><span>投資への支出</span><b>${yen(m.investOut)}</b></div>`+
+    `<div class="row"><span>投資からの収入</span><b>${yen(m.investIn)}</b></div>`+
+    Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${c}</small></span><span>${yen(v)}</span></div>`).join('');
+  const ym=$('list-month').value;
+  const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
+  $('txlist').innerHTML=txs.length?txs.map(t=>{
+    const sign=['income','refund','invest_in'].includes(t.type)?'+':'−';
+    const name=t.category||{transfer:'振替',emoney_charge:'電子マネーチャージ'}[t.type]||t.type;
+    const method=t.cardId?s.cards[t.cardId]?.name:t.accountId?s.accounts[t.accountId]?.name:'';
+    return `<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+  }).join(''):'<small>この月の記録なし</small>';
+  document.querySelectorAll('[data-cancel]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    L.cancelTx(s,a.dataset.cancel); save(); render();
+  });
+  $('initials').innerHTML=Object.values(s.accounts).map(a=>
+    `<label>${a.name} 初期残高</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
+  document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
+  $('init-card').innerHTML=Object.values(s.cards).map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+}
+$('init-add').onclick=()=>{
+  const amount=parseInt($('init-amount').value,10);
+  if(!(amount>0)){alert('金額を入れて');return;}
+  const card=s.cards[$('init-card').value];
+  L.addInitialLiability(s,{cardId:card.id,amount,accountId:card.debitAccountId,dueDate:$('init-due').value||null});
+  save(); render(); alert('追加した');
+};
+function download(name,text,type='text/plain'){
+  $('export-text').value=text;
+  try{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }catch(e){ /* テキスト表示にフォールバック */ }
+}
+$('csv').onclick=()=>{
+  const esc=v=>`"${String(v??'').replaceAll('"','""')}"`;
+  const rows=[['id','日付','種別','費目','金額','口座','カード','状態','取消','メモ']];
+  for(const t of s.transactions) rows.push([t.id,t.date,t.type,t.category||'',t.amount,t.accountId||'',t.cardId||'',t.status,t.cancelled?'1':'',t.memo||'']);
+  download(`kakeibo-${today()}.csv`,'\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\n'),'text/csv');
+};
+$('backup').onclick=()=>download(`kakeibo-backup-${today()}.json`,JSON.stringify({version:1,exportedAt:new Date().toISOString(),state:s},null,2),'application/json');
+$('restore').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(data.version!==1||!data.state) throw new Error('形式が違う');
+    if(!confirm('現在のデータを置き換えて復旧する？'))return;
+    s=data.state; save(); fillForm(); render();
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); } alert('復旧した');
+  }catch(err){ alert('復旧できなかった: '+err.message); }
+};
+fillForm(); render();
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+</script>
+</body>
+</html>
