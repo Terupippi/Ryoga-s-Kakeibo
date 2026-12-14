@@ -43,6 +43,23 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #modal-box{background:#fff;border-radius:16px;padding:20px;max-width:340px;width:100%}
 #modal-msg{font-size:16px;line-height:1.6;white-space:pre-line;margin-bottom:16px}
 #modal-box button{margin-top:8px}
+
+#cal-toggle{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
+.cal{margin-top:12px}
+.cal-head,.cal-week{display:grid;grid-template-columns:repeat(7,1fr)}
+.cal-head div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
+.cal-head .sat,.cal-day.sat .d{color:#0a84ff}
+.cal-head .sun,.cal-day.sun .d{color:var(--red)}
+.cal-day{min-height:54px;border-top:1px solid var(--border);padding:3px 4px;cursor:default}
+.cal-day.other{opacity:.35}
+.cal-day.has{cursor:pointer}
+.cal-day.today{background:var(--border);border-radius:6px}
+.cal-day.sel{outline:2px solid var(--accent);border-radius:6px;outline-offset:-2px}
+.cal-day .d{font-size:13px;font-weight:600}
+.cal-day .amt{font-size:10px;text-align:right;line-height:1.35;font-variant-numeric:tabular-nums}
+.cal-day .exp{color:#ff5a1f}
+.cal-day .inc{color:#0a84ff}
+.day-head{display:flex;justify-content:space-between;background:var(--border);border-radius:6px;padding:5px 8px;margin:14px 0 2px;font-size:13px;font-weight:600;scroll-margin-top:8px}
 @media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
 </style>
 </head>
@@ -78,7 +95,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </section>
 
 <section id="list">
-  <div class="card"><label>月</label><input type="month" id="list-month"><div id="txlist"></div></div>
+  <div class="card"><label>月</label><input type="month" id="list-month">
+    <button class="sub" id="cal-toggle">カレンダーを開く</button>
+    <div id="calendar" class="cal" style="display:none"></div>
+    <div id="txlist"></div></div>
 </section>
 
 <section id="settings">
@@ -170,7 +190,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v22</small></p>
+  <p style="text-align:center"><small>バージョン v23</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -807,6 +827,57 @@ $('f-save').onclick=()=>{
   document.querySelector('[data-t="home"]').click();
 };
 
+let calOpen=false, calSelected=null;
+$('cal-toggle').onclick=()=>{
+  calOpen=!calOpen;
+  $('calendar').style.display=calOpen?'':'none';
+  $('cal-toggle').textContent=calOpen?'カレンダーを閉じる':'カレンダーを開く';
+};
+function dailyTotals(txs){
+  const map={};
+  for(const t of txs){
+    if(t.cancelled) continue;
+    const d=map[t.date]||(map[t.date]={exp:0,inc:0});
+    if(t.type==='expense') d.exp+=t.amount;
+    else if(t.type==='refund') d.exp-=t.amount;
+    else if(t.type==='income') d.inc+=t.amount;
+  }
+  return map;
+}
+function renderCalendar(ym,txs){
+  const [y,m]=ym.split('-').map(Number);
+  const daily=dailyTotals(txs);
+  const hasRec=new Set(txs.map(t=>t.date));
+  const first=new Date(y,m-1,1);
+  const offset=(first.getDay()+6)%7; // 月曜始まり
+  const daysInMonth=new Date(y,m,0).getDate();
+  const cells=Math.ceil((offset+daysInMonth)/7)*7;
+  const fmt=n=>n.toLocaleString('ja-JP');
+  let html='<div class="cal-head">'+['月','火','水','木','金','土','日'].map((w,i)=>`<div class="${i===5?'sat':i===6?'sun':''}">${w}</div>`).join('')+'</div>';
+  for(let i=0;i<cells;i++){
+    if(i%7===0) html+='<div class="cal-week">';
+    const date=new Date(y,m-1,1-offset+i);
+    const ds=date.toLocaleDateString('sv-SE');
+    const inMonth=date.getMonth()===m-1;
+    const dow=date.getDay();
+    const cls=['cal-day',inMonth?'':'other',dow===6?'sat':dow===0?'sun':'',ds===today()?'today':'',ds===calSelected?'sel':'',inMonth&&hasRec.has(ds)?'has':''].join(' ');
+    let amts='';
+    if(inMonth&&daily[ds]){
+      if(daily[ds].inc) amts+=`<div class="amt inc">${fmt(daily[ds].inc)}</div>`;
+      if(daily[ds].exp) amts+=`<div class="amt exp">${fmt(daily[ds].exp)}</div>`;
+    }
+    html+=`<div class="${cls}" ${inMonth&&hasRec.has(ds)?`data-cal-day="${ds}"`:''}><div class="d">${date.getDate()}</div>${amts}</div>`;
+    if(i%7===6) html+='</div>';
+  }
+  $('calendar').innerHTML=html;
+  document.querySelectorAll('[data-cal-day]').forEach(el=>el.onclick=()=>{
+    calSelected=el.dataset.calDay;
+    document.querySelectorAll('.cal-day.sel').forEach(x=>x.classList.remove('sel'));
+    el.classList.add('sel');
+    const target=document.getElementById('day-'+calSelected);
+    if(target) target.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+}
 function render(){
   if(L.prunePayments(s)+L.adjustScheduleDates(s)+L.mergeSchedules(s)>0) save();
   $('networth').textContent=yen(L.netWorth(s));
@@ -860,11 +931,24 @@ function render(){
     Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${c}</small></span><span>${yen(v)}</span></div>`).join('');
   const ym=$('list-month').value;
   const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
+  renderCalendar(ym,txs);
+  const daily=dailyTotals(txs);
+  const wdays=['日','月','火','水','木','金','土'];
+  let lastDate=null;
   $('txlist').innerHTML=txs.length?txs.map(t=>{
+    let head='';
+    if(t.date!==lastDate){
+      lastDate=t.date;
+      const d=daily[t.date]||{exp:0,inc:0};
+      const net=d.inc-d.exp;
+      const [yy,mm,dd]=t.date.split('-').map(Number);
+      const wd=wdays[new Date(yy,mm-1,dd).getDay()];
+      head=`<div class="day-head" id="day-${t.date}"><span>${yy}年${mm}月${dd}日(${wd})</span><span class="${net>0?'pos':net<0?'neg':''}">${net>0?'+':net<0?'−':''}${yen(Math.abs(net))}</span></div>`;
+    }
     const sign=['income','refund','invest_in'].includes(t.type)?'+':'−';
     const name=t.category||{transfer:'振替',emoney_charge:'電子マネーチャージ'}[t.type]||t.type;
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へチャージ`:t.cardId?s.cards[t.cardId]?.name:t.accountId?s.accounts[t.accountId]?.name:'';
-    return `<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
