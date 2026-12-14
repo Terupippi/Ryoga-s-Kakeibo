@@ -217,7 +217,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v30</small></p>
+  <p style="text-align:center"><small>バージョン v31</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -411,7 +411,7 @@ function expenseLike(s, { date, type, category, amount, accountId = null, cardId
   const t = tx(s, { date, type, category, amount, accountId, cardId, memo });
   if (cardId) {
     const card = s.cards[cardId];
-    // 負の未払い（返金超過分）がある場合は次回請求と相殺し、支払予定をその分減らす（項目73）
+    // 負の未払い（カードへの収入が未払いを超えた分）がある場合は次回請求と相殺し、支払予定をその分減らす
     const excess = Math.max(0, -(cardPayable(s, cardId) - amount));
     const schedAmount = Math.max(0, amount - excess);
     addToSchedule(s, card, estimateDueDate(card, date), schedAmount, t.id);
@@ -451,27 +451,6 @@ function investBuy(s, { date, amount, accountId }) {
 }
 function investSell(s, { date, amount, accountId }) {
   return tx(s, { date, type: 'invest_in', category: '証券口座から', amount, accountId, status: 'confirmed' });
-}
-
-// 返金（項目73・B2）: 返金月に同費目のマイナス支出。カード相殺は未払いと支払予定を減らす
-function refund(s, { date, category, amount, destAccountId = null, cardId = null, originalTxId = null }) {
-  const t = tx(s, { date, type: 'refund', category, amount, accountId: destAccountId, cardId, originalTxId, status: 'confirmed' });
-  if (cardId) {
-    // 対応する支払予定を古い順に減らす。超過分は負の未払いとして残る（スケジュールには載せない）
-    let rest = amount;
-    const open = s.schedules.filter(x => x.cardId === cardId && x.amount - x.paidAmount > 0)
-      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
-    for (const sc of open) {
-      if (rest <= 0) break;
-      const cut = Math.min(rest, sc.amount - sc.paidAmount);
-      sc.amount -= cut; rest -= cut;
-      if (sc.txAmounts) { let c = cut;
-        for (const id of sc.txIds) { if (c <= 0) break;
-          const red = Math.min(c, sc.txAmounts[id] || 0); sc.txAmounts[id] -= red; c -= red; } }
-    }
-    t.excess = rest; // 負の未払い分
-  }
-  return t;
 }
 
 // 実際の支払い記録（C2・項目68）: 銀行残高と負債を同時に減らす。支出は増やさない
@@ -546,7 +525,7 @@ function deleteSchedule(s, scheduleId) {
 }
 
 // 編集: 費目・日付・メモは常に可。金額・支払い方法の変更は未払いの支払予定へ反映する。
-// 支払い記録済みの取引と返金は、金額・方法を変えると支払予定とずれるため費目等のみ。
+// 支払い記録済みの取引とカードへの収入は、金額・方法を変えると支払予定とずれるため費目等のみ。
 function editTx(s, txId, patch) {
   const t = s.transactions.find(x => x.id === txId);
   if (!t) throw new Error('tx not found');
@@ -556,7 +535,7 @@ function editTx(s, txId, patch) {
   const linked = s.schedules.filter(sc => sc.txIds.includes(txId));
   if (structural && linked.some(sc => sc.paidAmount > 0))
     throw new Error('支払い記録済みのため金額・支払い方法は変更できない（費目・日付・メモは可）');
-  if (structural && (t.type === 'refund' || (t.type === 'income' && t.cardId)))
+  if (structural && t.type === 'income' && t.cardId)
     throw new Error('カードへの返金として記録された収入は、金額・入金先を変更できない（種類・日付・メモは可）。直す場合は取消して再入力して');
   const oldAmount = t.amount, oldCardId = t.cardId ?? null;
   for (const k of ['date', 'amount', 'category', 'memo', 'accountId', 'cardId', 'fromId', 'toId', 'emoneyId', 'salarySourceId'])
@@ -664,7 +643,6 @@ function accountBalance(s, accountId) {
     if (t.cancelled) continue;
     if ((t.type === 'expense' || t.type === 'suica_charge') && t.accountId === accountId) bal -= t.amount;
     else if (t.type === 'income' && t.accountId === accountId) bal += t.amount;
-    else if (t.type === 'refund' && t.accountId === accountId) bal += t.amount;
     else if (t.type === 'invest_out' && t.accountId === accountId) bal -= t.amount;
     else if (t.type === 'invest_in' && t.accountId === accountId) bal += t.amount;
     else if (t.type === 'emoney_charge') {
@@ -687,7 +665,6 @@ function cardPayable(s, cardId) {
   for (const t of s.transactions) {
     if (t.cancelled || t.cardId !== cardId) continue;
     if (t.type === 'expense' || t.type === 'suica_charge' || t.type === 'emoney_charge') v += t.amount;
-    else if (t.type === 'refund') v -= t.amount;
     else if (t.type === 'income') v -= t.amount; // カードへの返金を移行した収入「その他」
   }
   for (const p of s.payments) {
@@ -735,14 +712,13 @@ function usableBalance(s, accountId, today) {
   return { balance: bal, usable: bal - deduct, deduct, overdue, undated };
 }
 
-// 月次集計（項目32・83）: 購入日基準。投資は別集計。返金は返金月のマイナス支出
+// 月次集計（項目32・83）: 購入日基準。投資は別集計。返金は収入「その他」として数える
 function monthlySummary(s, ym) {
   const byCategory = {}; const incomeByCategory = {};
   let expense = 0, incomeTotal = 0, investOut = 0, investIn = 0;
   for (const t of s.transactions) {
     if (t.cancelled || !t.date.startsWith(ym)) continue;
     if (t.type === 'expense' || t.type === 'suica_charge') { byCategory[t.category] = (byCategory[t.category] || 0) + t.amount; expense += t.amount; }
-    else if (t.type === 'refund') { byCategory[t.category] = (byCategory[t.category] || 0) - t.amount; expense -= t.amount; }
     else if (t.type === 'income') {
       incomeTotal += t.amount;
       // 給与は振込元ごとに分ける（設定・指定がなければ「給与」ひとまとめ）
@@ -769,7 +745,8 @@ function dailyTotals(transactions) {
   return map;
 }
 
-// ---- 費目・収入種類の再編（v28）・交通系IC種別化（v30）への移行。冪等: 何度実行しても結果は同じ ----
+// ---- データ移行。入口は migrateAll のみ（起動時・復旧時・同期取り込み時）。冪等: 何度実行しても結果は同じ ----
+// 将来の移行を足すときは、移行関数を作って migrateAll に1行足すだけでよい
 // 費目リストは冒頭の EXPENSE_CATEGORIES / INCOME_CATEGORIES が正
 const EXPENSE_CATEGORY_MAP = {
   '食費': '食', '交通費': '交通', '住居': '住居・光熱・通信', '光熱・通信': '住居・光熱・通信',
@@ -806,7 +783,12 @@ function migrateCategories(s) {
   return changed;
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules,planImport,applyImport,migrateCategories};
+// 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
+function migrateAll(s) {
+  return migrateCategories(s) + adjustScheduleDates(s) + mergeSchedules(s);
+}
+
+const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,planImport,applyImport,migrateAll};
 const KEY='kakeibo-v1';
 const EXPENSE_CATS=L.EXPENSE_CATEGORIES; // 費目リストの正はledger.js
 const INCOME_CATS=L.INCOME_CATEGORIES;
@@ -823,7 +805,7 @@ function defaults(){
 }
 try{ s=JSON.parse(localStorage.getItem(KEY))||defaults(); }catch{ s=defaults(); }
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(s)); if(typeof markDirty==='function') markDirty();};
-if(L.migrateCategories(s)>0) localStorage.setItem(KEY,JSON.stringify(s)); // v28移行（冪等）。同期初期化前なのでsave()は使わない
+if(L.migrateAll(s)>0) localStorage.setItem(KEY,JSON.stringify(s)); // 全移行の入口（冪等）。同期初期化前なのでsave()は使わない
 const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); // innerHTMLへ入れるユーザー入力用
 const today=()=>new Date().toLocaleDateString('sv-SE');
@@ -1072,7 +1054,7 @@ function renderCalendar(ym,txs){
   });
 }
 function render(){
-  if(L.prunePayments(s)+L.adjustScheduleDates(s)+L.mergeSchedules(s)>0) save();
+  if(L.prunePayments(s)>0) save(); // 支払い履歴の30日破棄のみ。移行はmigrateAll（起動・復旧・同期取り込み時）
   $('networth').textContent=yen(L.netWorth(s));
   $('balances').innerHTML=Object.values(s.accounts).map(a=>{
     const u=L.usableBalance(s,a.id,today());
@@ -1244,7 +1226,7 @@ $('restore').onchange=async e=>{
     const data=JSON.parse(await f.text());
     if(data.version!==1||!data.state) throw new Error('形式が違う');
     if(!await askConfirm('現在のデータを置き換えて復旧する？','復旧する'))return;
-    s=data.state; L.migrateCategories(s); save();
+    s=data.state; L.migrateAll(s); save();
     fillForm(); render(); toast('復旧した');
   }catch(err){ toast('復旧できなかった: '+err.message); }
 };
@@ -1322,7 +1304,7 @@ async function pushSync(force=false){
 }
 function applyRemote(data,version){
   applyingRemote=true;
-  s=data; L.migrateCategories(s); localStorage.setItem(KEY,JSON.stringify(s));
+  s=data; L.migrateAll(s); localStorage.setItem(KEY,JSON.stringify(s));
   syncMeta.version=version; syncMeta.dirty=false; syncMeta.lastSync=new Date().toLocaleString('ja-JP');
   saveSyncMeta(); fillForm(); render(); syncStatus();
   applyingRemote=false;
