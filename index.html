@@ -878,6 +878,13 @@ function addEmoney(name){
   L.addAccount(s,{id,name,kind:'emoney',initial:0});
   save(); fillForm(); render();
 }
+$('wipe').onclick=()=>{
+  if(!confirm('この端末の家計簿データと同期の接続を消去する？\nクラウド側のデータと他の端末は消えない。同期を再開するには、別の端末からコードを出すか、最初から同期を始める。'))return;
+  if(!confirm('本当に消去する？ 元に戻せない。'))return;
+  localStorage.removeItem('kakeibo-v1');
+  localStorage.removeItem('kakeibo-sync-v1');
+  location.reload();
+};
 $('emoney-add').onclick=()=>{ addEmoney($('emoney-name').value); $('emoney-name').value=''; };
 $('opening-date').onchange=()=>{ s.openingDate=$('opening-date').value||null; save(); render(); };
 $('init-add').onclick=()=>{
