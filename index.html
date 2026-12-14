@@ -71,6 +71,9 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .sub-check{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
 .sub-check input{width:auto;margin-top:3px}
 .sub-detail{border-top:1px solid var(--border);padding:10px 0}
+.settings-menu button{display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--text);border:1px solid var(--border);text-align:left}
+.settings-menu button span:last-child{color:var(--muted)}
+.settings-back{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
 .day-head{display:flex;justify-content:space-between;background:var(--border);border-radius:6px;padding:5px 8px;margin:14px 0 2px;font-size:13px;font-weight:600;scroll-margin-top:calc(76px + var(--safe-top))}
 @media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
 </style>
@@ -92,12 +95,14 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <button type="button" data-type="expense" class="on">支出</button>
       <button type="button" data-type="income">収入</button>
       <button type="button" data-type="charge">チャージ</button>
+      <button type="button" data-type="transfer">振替</button>
     </div>
     <label>日付</label><input type="date" id="f-date">
     <label>金額（円）</label><input type="number" id="f-amount" inputmode="numeric" min="1">
     <label id="l-cat">費目</label><select id="f-cat"></select>
     <label id="l-salary" style="display:none">給与振込元</label><select id="f-salary" style="display:none"></select>
     <label id="l-method">支払い方法</label><select id="f-method"></select>
+    <label id="l-from" style="display:none">振替元</label><select id="f-from" style="display:none"></select>
     <label id="l-to" style="display:none">チャージ先</label><select id="f-to" style="display:none"></select>
     <label>メモ</label><input id="f-memo">
     <button id="f-save">記録する</button>
@@ -114,6 +119,112 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </section>
 
 <section id="settings">
+<div id="settings-menu" class="settings-menu">
+  <button data-settings-page="methods"><span>支払い手段・カード登録</span><span>›</span></button>
+  <button data-settings-page="subscriptions"><span>サブスク登録</span><span>›</span></button>
+  <button data-settings-page="initial"><span>初期残高・既存負債</span><span>›</span></button>
+  <button data-settings-page="sync"><span>クラウド同期・バックアップ</span><span>›</span></button>
+  <button data-settings-page="help"><span>使い方</span><span>›</span></button>
+</div>
+<div class="settings-page" id="settings-page-methods" style="display:none">
+  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
+  <div class="card" style="padding-bottom:4px"><div class="label">支払い手段・カード登録</div></div>
+  <div class="card"><div class="label">電子マネー・コード決済</div>
+    <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
+    <div id="emoney-list"></div>
+    <div id="emoney-presets"></div>
+    <label>名前を入れて追加</label>
+    <input id="emoney-name" placeholder="例: PayPay">
+    <button class="sub" id="emoney-add">追加する</button>
+  </div>
+  <div class="card"><div class="label">給与振込元</div>
+    <p style="font-size:13px;line-height:1.6"><small>給与の振込元を複数設定する場合、ここに名称を登録できる。設定しない場合、｢給与｣ひとつで勘定する。</small></p>
+    <div id="salary-list"></div>
+    <label>名前を入れて追加</label>
+    <input id="salary-name" placeholder="例: 企業1、副業">
+    <button class="sub" id="salary-add">追加する</button>
+  </div>
+  <div class="card"><div class="label">カード登録</div>
+    <p style="font-size:13px;line-height:1.6"><small>名前を入れてカードを追加できる。最大20枚。記録がないカードは削除できる。引き落とし日は下の「カード引き落とし日」でカードごとに設定する。</small></p>
+    <div id="card-list"></div>
+    <label>名前を入れて追加</label>
+    <input id="card-name" placeholder="例: ○○カード">
+    <label>引き落とし口座</label>
+    <select id="card-debit-account"></select>
+    <button class="sub" id="card-add">追加する</button>
+    <p id="card-limit" style="font-size:13px;line-height:1.6"></p>
+  </div>
+  <div class="card"><div class="label">カード引き落とし日</div>
+    <p style="font-size:13px;line-height:1.6"><small>カードごとに締め日と支払日を自由に設定できる。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
+    <div id="card-schedule-list"></div>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-subscriptions" style="display:none">
+  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
+  <div class="card" style="padding-bottom:4px"><div class="label">サブスク登録</div></div>
+  <div class="card"><div class="label">サブスク</div>
+    <p style="font-size:13px;line-height:1.6"><small>毎月・毎年の定期支出を登録する。未来分は向こう12か月分が「予定」として生成され、請求日が来るまで残高・未払い・集計に入らない。過去分は確認して選んだ分だけ追加される。</small></p>
+    <div id="sub-outlook"></div>
+    <div id="sub-list"></div>
+    <div id="sub-past"></div>
+    <label>名前</label><input id="sub-name" placeholder="例: Netflix">
+    <label>金額（円）</label><input type="number" id="sub-amount" inputmode="numeric" min="1">
+    <label>費目</label><select id="sub-cat"></select>
+    <label>支払い方法</label><select id="sub-pay-type"><option value="immediate">即時払い</option><option value="card">カード払い</option></select>
+    <label id="l-sub-method">支払い元（口座・現金・電子マネー）</label><select id="sub-method"></select>
+    <label>契約開始日</label><input type="date" id="sub-start">
+    <label>周期</label><select id="sub-cycle"><option value="monthly">毎月</option><option value="yearly">毎年</option></select>
+    <button class="sub" id="sub-add">サブスクを登録する</button>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-initial" style="display:none">
+  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
+  <div class="card" style="padding-bottom:4px"><div class="label">初期残高・既存負債</div></div>
+  <div class="card"><div class="label">初期残高・既存負債</div>
+    <label>開始日（この日時点の残高を下に入れる）</label>
+    <input type="date" id="opening-date">
+    <p style="font-size:13px;line-height:1.6"><small>初期残高は「開始日の前日終わり」の残高。開始日以降の入出金だけを記録・取り込むので、重複しない。例：開始日11/16なら、11/15終わりの残高を入れ、11/16以降の明細を取り込む。</small></p>
+    <div id="initials"></div>
+    <label>カード未払い（初期）</label>
+    <select id="init-card"></select>
+    <input type="number" id="init-amount" placeholder="金額" inputmode="numeric" style="margin-top:8px">
+    <input type="date" id="init-due" style="margin-top:8px">
+    <button class="sub" id="init-add">初期未払いを追加</button>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-sync" style="display:none">
+  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
+  <div class="card" style="padding-bottom:4px"><div class="label">クラウド同期・バックアップ</div></div>
+  <div class="card"><div class="label">クラウド同期</div>
+    <div id="sync-status"><small>未設定</small></div>
+    <div id="sync-guide" style="font-size:14px;line-height:1.7;padding-top:8px"></div>
+    <button id="sync-enable">① この端末で同期を始める</button>
+    <button class="sub" id="sync-pair-code" style="display:none">② 別の端末を追加するコードを出す</button>
+    <div id="sync-code" style="text-align:center;font-size:28px;font-weight:700;letter-spacing:3px;padding:8px"></div>
+    <div id="sync-join-area">
+      <label>すでに同期している端末が出したコードを入力</label>
+      <input id="sync-join-code" placeholder="例: ABCDEFG234" autocapitalize="characters" style="text-align:center;font-size:20px;letter-spacing:2px">
+      <button class="sub" id="sync-join">③ コードを入れてこの端末を追加</button>
+    </div>
+    <button class="sub" id="sync-now" style="display:none">今すぐ同期</button>
+    <button class="sub" id="sync-unlink" style="display:none">この端末の同期をやめる</button>
+  </div>
+  <div class="card"><div class="label">データ</div>
+    <button class="sub" id="csv">CSVを書き出す</button>
+    <button class="sub" id="backup">全データバックアップを書き出す</button>
+    <label>銀行明細を取り込む（Museが作る取り込みファイル）</label><input type="file" id="bank-import" accept=".json">
+    <div id="import-list"></div>
+    <button class="sub" id="import-apply" style="display:none">選択した明細を取り込む</button>
+    <button class="sub" id="wipe" style="color:#ff453a;border-color:#ff453a">この端末のデータを消去する</button>
+    <p id="wipe-note" style="font-size:13px;line-height:1.6;color:#ff453a"></p>
+    <label>バックアップから復旧</label><input type="file" id="restore" accept=".json">
+    <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
+    <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-help" style="display:none">
+  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
+  <div class="card" style="padding-bottom:4px"><div class="label">使い方</div></div>
   <div class="card"><div class="label">使い方</div>
     <details><summary>ホーム画面に追加する</summary>
       <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
@@ -125,11 +236,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>証券口座へ・証券口座からの移動は生活費と分けて集計し、保有分は純資産に入れない</li>
       <li>ホームの「実質使える残高」は、口座残高から30日以内の引き落とし予定と期限超過分を引いたもの。今使っても引き落としに困らない金額の目安</li></ul></details>
     <details><summary>最初の設定</summary>
-      <p>設定の「初期残高・既存負債」で、まず開始日を決める。初期残高には「開始日の前日終わり」の残高を、各口座・現金・電子マネーごとに入れる。</p>
+      <p>設定画面の「初期残高・既存負債」で、まず開始日を決める。初期残高には「開始日の前日終わり」の残高を、各口座・現金・電子マネーごとに入れる。</p>
       <p>開始日以降の入出金だけを記録・取り込むので、初期残高と重複しない。例：開始日が11/16なら、11/15終わりの残高を初期残高に入れ、11/16以降の明細を取り込む。</p>
       <p>すでにカード未払いがある場合は「初期未払いを追加」で登録する。初期残高・初期未払いは収入・支出に数えられない。</p></details>
     <details><summary>記録のしかた</summary>
-      <ul><li>入力タブで支出・収入・チャージのどれかを選び、日付・金額・費目・支払い方法を選んで「記録する」</li>
+      <ul><li>入力タブで支出・収入・チャージ・振替のどれかを選び、日付・金額・費目・支払い方法を選んで「記録する」</li>
       <li>交通系ICも楽天ペイ等も「チャージ」で同じように記録する（交通系ICだけ内部でチャージ時点の交通費になる）</li>
       <li>証券口座への移動は支出の費目「証券口座へ」、証券口座からの移動は収入の種類「証券口座から」で記録する</li>
       <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
@@ -137,10 +248,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>返金は収入の種類「その他」で記録する</li>
       <li>給与の振込元を複数設定する場合は、設定の「給与振込元」に名称を登録すると、給与の入力時に選べて集計も分かれる。設定しない場合は｢給与｣ひとつで勘定する</li>
       <li>支払い記録済みのカード支出は、金額と支払い方法を編集できない。取消して入れ直す</li>
-      <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。設定の「振替を記録」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
+      <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。入力タブの「振替」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
       <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
-      <ul><li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
+      <ul><li>カードは設定の「支払い手段・カード登録」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
+      <li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
       <li>間違えて記録したら「支払い履歴」から30日以内なら取り消せる</li>
@@ -171,88 +283,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <p><small>※銀行明細の取り込みファイルは、涼雅専用の運用です。</small></p>
       <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
   </div>
-  <div class="card"><div class="label">電子マネー・コード決済</div>
-    <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
-    <div id="emoney-list"></div>
-    <div id="emoney-presets"></div>
-    <label>名前を入れて追加</label>
-    <input id="emoney-name" placeholder="例: PayPay">
-    <button class="sub" id="emoney-add">追加する</button>
-  </div>
-  <div class="card"><div class="label">給与振込元</div>
-    <p style="font-size:13px;line-height:1.6"><small>給与の振込元を複数設定する場合、ここに名称を登録できる。設定しない場合、｢給与｣ひとつで勘定する。</small></p>
-    <div id="salary-list"></div>
-    <label>名前を入れて追加</label>
-    <input id="salary-name" placeholder="例: 企業1、副業">
-    <button class="sub" id="salary-add">追加する</button>
-  </div>
-  <div class="card"><div class="label">カード引き落とし日</div>
-    <p style="font-size:13px;line-height:1.6"><small>カードごとに締め日と支払日を自由に設定できる。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
-    <div id="card-schedule-list"></div>
-  </div>
-  <div class="card"><div class="label">サブスク</div>
-    <p style="font-size:13px;line-height:1.6"><small>毎月・毎年の定期支出を登録する。未来分は向こう12か月分が「予定」として生成され、請求日が来るまで残高・未払い・集計に入らない。過去分は確認して選んだ分だけ追加される。</small></p>
-    <div id="sub-outlook"></div>
-    <div id="sub-list"></div>
-    <div id="sub-past"></div>
-    <label>名前</label><input id="sub-name" placeholder="例: Netflix">
-    <label>金額（円）</label><input type="number" id="sub-amount" inputmode="numeric" min="1">
-    <label>費目</label><select id="sub-cat"></select>
-    <label>支払い方法</label><select id="sub-pay-type"><option value="immediate">即時払い</option><option value="card">カード払い</option></select>
-    <label id="l-sub-method">支払い元（口座・現金・電子マネー）</label><select id="sub-method"></select>
-    <label>契約開始日</label><input type="date" id="sub-start">
-    <label>周期</label><select id="sub-cycle"><option value="monthly">毎月</option><option value="yearly">毎年</option></select>
-    <button class="sub" id="sub-add">サブスクを登録する</button>
-  </div>
-  <div class="card"><div class="label">振替を記録</div>
-    <p style="font-size:13px;line-height:1.6"><small>お金の置き場所を移すだけの記録。支出にも収入にもならない。例：銀行から現金を下ろす。</small></p>
-    <label>日付</label><input type="date" id="tr-date">
-    <label>金額（円）</label><input type="number" id="tr-amount" inputmode="numeric" min="1">
-    <label>振替元</label><select id="tr-from"></select>
-    <label>振替先</label><select id="tr-to"></select>
-    <label>メモ</label><input id="tr-memo">
-    <button class="sub" id="tr-save">振替を記録する</button>
-    <button class="sub" id="tr-cancel-edit" style="display:none">編集をやめる</button>
-  </div>
-  <div class="card"><div class="label">初期残高・既存負債</div>
-    <label>開始日（この日時点の残高を下に入れる）</label>
-    <input type="date" id="opening-date">
-    <p style="font-size:13px;line-height:1.6"><small>初期残高は「開始日の前日終わり」の残高。開始日以降の入出金だけを記録・取り込むので、重複しない。例：開始日11/16なら、11/15終わりの残高を入れ、11/16以降の明細を取り込む。</small></p>
-    <div id="initials"></div>
-    <label>カード未払い（初期）</label>
-    <select id="init-card"></select>
-    <input type="number" id="init-amount" placeholder="金額" inputmode="numeric" style="margin-top:8px">
-    <input type="date" id="init-due" style="margin-top:8px">
-    <button class="sub" id="init-add">初期未払いを追加</button>
-  </div>
-  <div class="card"><div class="label">クラウド同期</div>
-    <div id="sync-status"><small>未設定</small></div>
-    <div id="sync-guide" style="font-size:14px;line-height:1.7;padding-top:8px"></div>
-    <input type="hidden" id="sync-url"><input type="hidden" id="sync-key">
-    <button id="sync-enable">① この端末で同期を始める</button>
-    <button class="sub" id="sync-pair-code" style="display:none">② 別の端末を追加するコードを出す</button>
-    <div id="sync-code" style="text-align:center;font-size:28px;font-weight:700;letter-spacing:3px;padding:8px"></div>
-    <div id="sync-join-area">
-      <label>すでに同期している端末が出したコードを入力</label>
-      <input id="sync-join-code" placeholder="例: ABCDEFG234" autocapitalize="characters" style="text-align:center;font-size:20px;letter-spacing:2px">
-      <button class="sub" id="sync-join">③ コードを入れてこの端末を追加</button>
-    </div>
-    <button class="sub" id="sync-now" style="display:none">今すぐ同期</button>
-    <button class="sub" id="sync-unlink" style="display:none">この端末の同期をやめる</button>
-  </div>
-  <div class="card"><div class="label">データ</div>
-    <button class="sub" id="csv">CSVを書き出す</button>
-    <button class="sub" id="backup">全データバックアップを書き出す</button>
-    <label>銀行明細を取り込む（Museが作る取り込みファイル）</label><input type="file" id="bank-import" accept=".json">
-    <div id="import-list"></div>
-    <button class="sub" id="import-apply" style="display:none">選択した明細を取り込む</button>
-    <button class="sub" id="wipe" style="color:#ff453a;border-color:#ff453a">この端末のデータを消去する</button>
-    <p id="wipe-note" style="font-size:13px;line-height:1.6;color:#ff453a"></p>
-    <label>バックアップから復旧</label><input type="file" id="restore" accept=".json">
-    <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
-    <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
-  </div>
-  <p style="text-align:center"><small>バージョン v38</small></p>
+  <p style="text-align:center"><small>バージョン v39</small></p>
+</div>
 </section>
 </main>
 <div id="toast"></div>
@@ -293,11 +325,27 @@ function addAccount(s, { id, name, kind, initial = 0 }) {
   s.accounts[id] = { id, name, kind, initial };
   return s;
 }
+const MAX_CARDS = 20; // カードは自分で追加でき、最大20枚（v39）
 function addCard(s, card) {
   // カードは名前だけの支払い先。ブランド等の分類は保持しない（v36）
   const { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset } = card;
+  if (!s.cards[id] && Object.keys(s.cards).length >= MAX_CARDS)
+    throw new Error(`カードは最大${MAX_CARDS}枚まで`);
   s.cards[id] = { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset };
   return s;
+}
+// カード削除: 記録（取引・支払予定・初期未払い・サブスク契約）があるカードは削除不可（v39）
+function cardInUse(s, cardId) {
+  return s.transactions.some(t => t.cardId === cardId)
+    || s.schedules.some(sc => sc.cardId === cardId)
+    || s.initialLiabilities.some(l => l.cardId === cardId)
+    || (s.subscriptions || []).some(sub => sub.cardId === cardId);
+}
+function deleteCard(s, cardId) {
+  if (!s.cards[cardId]) return false;
+  if (cardInUse(s, cardId)) throw new Error('記録があるため削除できない');
+  delete s.cards[cardId];
+  return true;
 }
 
 // 給与振込元: 一覧取得とID→名前解決はここ1か所（UI・集計・CSVが共用）
@@ -1082,7 +1130,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + mergeSchedules(s);
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,normalizeCardScheduleSettings,planImport,applyImport,migrateAll,subscriptions,subscriptionDates,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 const KEY='kakeibo-v1';
 const EXPENSE_CATS=L.EXPENSE_CATEGORIES; // 費目リストの正はledger.js
 const INCOME_CATS=L.INCOME_CATEGORIES;
@@ -1121,8 +1169,19 @@ function askConfirm(msg,okLabel='OK',cancelLabel='キャンセル'){
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.t));
+  if(b.dataset.t==='settings') showSettingsPage(null); // 設定を押すと設定画面（メニュー）に飛ぶ
   render();
 });
+// 設定画面: 5項目メニュー→各画面。戻るでメニューへ
+function showSettingsPage(page){
+  $('settings-menu').style.display=page?'none':'';
+  document.querySelectorAll('.settings-page').forEach(el=>{
+    el.style.display=el.id==='settings-page-'+page?'':'none';
+  });
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-settings-page]').forEach(b=>b.onclick=()=>showSettingsPage(b.dataset.settingsPage));
+document.querySelectorAll('[data-settings-back]').forEach(b=>b.onclick=()=>showSettingsPage(null));
 
 function methodOptions(){
   const opts=[];
@@ -1131,7 +1190,7 @@ function methodOptions(){
   return opts;
 }
 let editingId=null, editingType=null;
-// 入力画面の3分類タブ（支出/収入/チャージ）。日付・金額・メモは共通欄なので切替で消えない
+// 入力画面の4分類タブ（支出/収入/チャージ/振替）。日付・金額・メモは共通欄なので切替で消えない
 let fType='expense', fTypeLocked=false;
 function setType(t){
   fType=t;
@@ -1142,11 +1201,12 @@ function setType(t){
   fillForm();
 }
 document.querySelectorAll('#f-type-tabs button').forEach(b=>b.onclick=()=>{ if(!fTypeLocked) setType(b.dataset.type); });
-// 画面の3分類（支出/収入/チャージ）＋選択内容 → 内部種別
+// 画面の4分類（支出/収入/チャージ/振替）＋選択内容 → 内部種別
 function internalType(){
   const type=fType, cat=$('f-cat').value;
   if(type==='expense') return cat==='証券口座へ'?'invest_out':'expense';
   if(type==='income') return cat==='証券口座から'?'invest_in':'income';
+  if(type==='transfer') return 'transfer';
   return $('f-to').value==='suica'?'suica_charge':'emoney_charge';
 }
 function fillForm(){
@@ -1163,7 +1223,7 @@ function fillForm(){
     return `<option${dis}>${c}</option>`;
   }).join('');
   if(cats.includes(prevCat)) $('f-cat').value=prevCat;
-  const showCat=type!=='charge';
+  const showCat=type!=='charge'&&type!=='transfer';
   $('l-cat').style.display=$('f-cat').style.display=showCat?'':'none';
   $('l-cat').textContent=type==='income'?'種類':'費目';
   const prevSalary=$('f-salary').value;
@@ -1174,17 +1234,22 @@ function fillForm(){
   const prev=$('f-method').value;
   $('f-method').innerHTML=methodOptions().map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
   if(prev) $('f-method').value=prev;
-  const isCharge=type==='charge';
-  const prevTo=$('f-to').value;
+  const isCharge=type==='charge', isTransfer=type==='transfer';
+  const prevTo=$('f-to').value, prevFrom=$('f-from').value;
   const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
-  $('f-to').innerHTML=[['suica','交通系IC'],...emoneys.map(a=>[a.id,a.name])].map(([v,n])=>{
+  const accOpts=Object.values(s.accounts).map(a=>[a.id,a.name]);
+  $('f-from').innerHTML=accOpts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
+  if(prevFrom) $('f-from').value=prevFrom;
+  $('l-from').style.display=$('f-from').style.display=isTransfer?'':'none';
+  $('f-to').innerHTML=(isTransfer?accOpts:[['suica','交通系IC'],...emoneys.map(a=>[a.id,a.name])]).map(([v,n])=>{
     let dis='';
     if(editingId&&isCharge&&(v==='suica')!==(editingType==='suica_charge')) dis=' disabled';
     return `<option value="${esc(v)}"${dis}>${esc(n)}</option>`;
   }).join('');
-  if(prevTo) $('f-to').value=prevTo;
-  $('l-to').style.display=$('f-to').style.display=isCharge?'':'none';
-  $('l-to').textContent='チャージ先';
+  if(prevTo&&[...$('f-to').options].some(o=>o.value===prevTo)) $('f-to').value=prevTo;
+  $('l-to').style.display=$('f-to').style.display=(isCharge||isTransfer)?'':'none';
+  $('l-to').textContent=isTransfer?'振替先':'チャージ先';
+  $('l-method').style.display=$('f-method').style.display=isTransfer?'none':'';
   $('l-method').textContent=isCharge?'チャージ元':type==='income'?'入金先':'支払い方法';
   // サブスク登録フォーム（設定）: 即時払いかカード払いかを選び、支払い元はそれに合わせて出す
   const subCats=EXPENSE_CATS.filter(c=>c!=='証券口座へ'&&c!=='誤差脱漏');
@@ -1198,17 +1263,10 @@ function fillForm(){
   $('l-sub-method').textContent=subPayType==='card'?'カード':'支払い元（口座・現金・電子マネー）';
   $('sub-method').innerHTML=subMethodOpts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
   if(subMethodOpts.some(([v])=>v===prevSubMethod)) $('sub-method').value=prevSubMethod;
-  // 振替フォーム（設定）
-  const accOpts=Object.values(s.accounts).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
-  const prevFrom=$('tr-from').value, prevTrTo=$('tr-to').value;
-  $('tr-from').innerHTML=accOpts; $('tr-to').innerHTML=accOpts;
-  if(prevFrom) $('tr-from').value=prevFrom;
-  if(prevTrTo) $('tr-to').value=prevTrTo;
 }
 $('f-cat').onchange=fillForm;
 $('sub-pay-type').onchange=fillForm;
 $('f-date').value=today();
-$('tr-date').value=today();
 $('sub-start').value=today();
 $('list-month').value=today().slice(0,7);
 $('list-month').onchange=render;
@@ -1230,49 +1288,13 @@ function endEdit(){
   fillForm();
 }
 $('f-cancel-edit').onclick=()=>{ endEdit(); document.querySelector('[data-t="list"]').click(); };
-let editingTransferId=null;
-function endTransferEdit(){
-  editingTransferId=null;
-  $('tr-save').textContent='振替を記録する';
-  $('tr-cancel-edit').style.display='none';
-  $('tr-amount').value=''; $('tr-memo').value='';
-}
-$('tr-cancel-edit').onclick=()=>{ endTransferEdit(); document.querySelector('[data-t="list"]').click(); };
-$('tr-save').onclick=()=>{
-  const date=$('tr-date').value, amount=parseInt($('tr-amount').value,10);
-  if(!date||!(amount>0)){toast('日付と金額を入れて');return;}
-  if($('tr-from').value===$('tr-to').value){toast('振替元と振替先が同じ');return;}
-  if(editingTransferId){
-    try{ L.editTx(s,editingTransferId,{date,amount,memo:$('tr-memo').value,fromId:$('tr-from').value,toId:$('tr-to').value,accountId:null,cardId:null}); }
-    catch(e){ toast(e.message); return; }
-    save(); endTransferEdit();
-    document.querySelector('[data-t="list"]').click();
-    return;
-  }
-  const t=L.transfer(s,{date,amount,fromId:$('tr-from').value,toId:$('tr-to').value});
-  t.memo=$('tr-memo').value;
-  save(); $('tr-amount').value=''; $('tr-memo').value='';
-  document.querySelector('[data-t="home"]').click();
-};
 function startEdit(t){
-  if(t.type==='transfer'){
-    editingTransferId=t.id;
-    document.querySelector('[data-t="settings"]').click();
-    fillForm();
-    $('tr-date').value=t.date;
-    $('tr-amount').value=t.amount;
-    $('tr-from').value=t.fromId; $('tr-to').value=t.toId;
-    $('tr-memo').value=t.memo||'';
-    $('tr-save').textContent='編集を保存する';
-    $('tr-cancel-edit').style.display='';
-    return;
-  }
   editingId=t.id;
   editingType=t.type;
   document.querySelector('[data-t="add"]').click();
-  // 内部種別 → 3分類へ逆引き
+  // 内部種別 → 4分類へ逆引き（振替も入力タブで開く）
   fTypeLocked=true;
-  setType({expense:'expense',invest_out:'expense',income:'income',invest_in:'income',emoney_charge:'charge',suica_charge:'charge'}[editingType]||'charge');
+  setType({expense:'expense',invest_out:'expense',income:'income',invest_in:'income',emoney_charge:'charge',suica_charge:'charge',transfer:'transfer'}[editingType]||'charge');
   $('f-date').value=t.date;
   $('f-amount').value=t.amount;
   if(editingType==='invest_out') $('f-cat').value='証券口座へ';
@@ -1282,6 +1304,7 @@ function startEdit(t){
   if(t.salarySourceId) $('f-salary').value=t.salarySourceId;
   if(editingType==='suica_charge'){ $('f-to').value='suica'; }
   else if(t.type==='emoney_charge'){ $('f-to').value=t.emoneyId; }
+  else if(t.type==='transfer'){ $('f-from').value=t.fromId; $('f-to').value=t.toId; }
   if(t.cardId) $('f-method').value='card:'+t.cardId;
   else if(t.accountId) $('f-method').value='acc:'+t.accountId;
   $('f-memo').value=t.memo||''; // 交通系ICもメモ編集可（判定は内部種別）
@@ -1301,6 +1324,14 @@ $('f-save').onclick=()=>{
     const orig=s.transactions.find(x=>x.id===editingId);
     const cardIncome=type==='income'&&card&&orig&&orig.cardId===card; // カード返金の移行分
     if(['income','invest_out','invest_in'].includes(type)&&!acc&&!cardIncome){toast('口座・現金・電子マネーを選んで');return;}
+    if(type==='transfer'){
+      if($('f-from').value===$('f-to').value){toast('振替元と振替先が同じ');return;}
+      try{ L.editTx(s,editingId,{date,amount,memo,fromId:$('f-from').value,toId:$('f-to').value,accountId:null,cardId:null}); }
+      catch(e){ toast(e.message); return; }
+      save(); endEdit();
+      document.querySelector('[data-t="list"]').click();
+      return;
+    }
     const patch={date,amount,accountId:acc,cardId:card};
     patch.memo=memo;
     if(['expense','income'].includes(type)) patch.category=cat;
@@ -1311,7 +1342,11 @@ $('f-save').onclick=()=>{
     document.querySelector('[data-t="list"]').click();
     return;
   }
-  if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
+  if(type==='transfer'){
+    if($('f-from').value===$('f-to').value){toast('振替元と振替先が同じ');return;}
+    const t=L.transfer(s,{date,amount,fromId:$('f-from').value,toId:$('f-to').value}); t.memo=memo;
+  }
+  else if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
   else if(type==='income'){ if(!acc){toast('入金先は口座・現金・電子マネーを選んで');return;} const t=L.income(s,{date,category:cat,amount,accountId:acc,salarySourceId}); t.memo=memo; }
   else if(type==='suica_charge') L.suicaCharge(s,{date,amount,accountId:acc,cardId:card,memo:memo||'交通系ICチャージ'});
   else if(type==='emoney_charge'){ const t=L.emoneyCharge(s,{date,amount,emoneyId:$('f-to').value,accountId:acc,cardId:card}); t.memo=memo; }
@@ -1614,6 +1649,25 @@ function render(){
   document.querySelectorAll('[data-add-emoney]').forEach(b=>b.onclick=()=>addEmoney(b.dataset.addEmoney));
   $('opening-date').value=s.openingDate||'';
   $('init-card').innerHTML=Object.values(s.cards).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const cardCount=Object.keys(s.cards).length;
+  $('card-list').innerHTML=Object.values(s.cards).map(c=>
+    `<div class="row"><span>${esc(c.name)} <small>未払い ${yen(L.cardPayable(s,c.id))}</small></span><span><a href="#" data-del-card="${esc(c.id)}">削除</a></span></div>`).join('');
+  document.querySelectorAll('[data-del-card]').forEach(a=>a.onclick=async e=>{
+    e.preventDefault();
+    const id=a.dataset.delCard;
+    if(L.cardInUse(s,id)){toast('記録があるため削除できない');return;}
+    if(!await askConfirm(`${s.cards[id].name} を削除する？`,'削除する'))return;
+    try{ L.deleteCard(s,id); }catch(err){ toast(err.message); return; }
+    save(); fillForm(); render();
+  });
+  const prevDebitAcc=$('card-debit-account').value;
+  $('card-debit-account').innerHTML=Object.values(s.accounts).filter(a=>a.kind!=='emoney')
+    .map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  if(prevDebitAcc) $('card-debit-account').value=prevDebitAcc;
+  $('card-add').disabled=cardCount>=L.MAX_CARDS;
+  $('card-limit').innerHTML=cardCount>=L.MAX_CARDS
+    ?`<span class="warn">カードは最大${L.MAX_CARDS}枚まで。追加するには記録がないカードを削除して。</span>`
+    :`<small>現在${cardCount}枚／最大${L.MAX_CARDS}枚</small>`;
   $('card-schedule-list').innerHTML=Object.values(s.cards).map(c=>`
     <div style="border-top:1px solid var(--border);padding:10px 0">
       <b>${esc(c.name)}</b>
@@ -1660,6 +1714,16 @@ $('wipe').onclick=()=>{
   localStorage.removeItem('kakeibo-v1');
   localStorage.removeItem('kakeibo-sync-v1');
   location.reload();
+};
+$('card-add').onclick=()=>{
+  const name=$('card-name').value.trim(); if(!name){toast('名前を入れて');return;}
+  if(Object.values(s.cards).some(c=>c.name===name)){toast('すでにある');return;}
+  try{
+    L.addCard(s,{id:'card-'+Date.now().toString(36),name,debitAccountId:$('card-debit-account').value,
+      closingDay:31,debitDay:27,debitMonthOffset:1});
+  }catch(e){ toast(e.message); return; }
+  $('card-name').value='';
+  save(); fillForm(); render(); toast('カードを追加した。引き落とし日は下で設定できる');
 };
 $('emoney-add').onclick=()=>{ addEmoney($('emoney-name').value); $('emoney-name').value=''; };
 $('salary-add').onclick=()=>{
@@ -1748,9 +1812,8 @@ function syncStatus(msg){
     :'最初にやることは1つだけ。<br><b>データが入っている端末</b>で①を押す。<br>別の端末では、①ではなく③にコードを入れる。';
 }
 function syncConfig(){
-  const url=($('sync-url').value||syncMeta?.url||SYNC_DEFAULT_URL).trim().replace(/\/$/,'');
-  const key=($('sync-key').value||syncMeta?.anonKey||SYNC_DEFAULT_KEY).trim();
-  if(!url||!key) throw new Error('Supabase URLとanon keyを入れて');
+  const url=(syncMeta?.url||SYNC_DEFAULT_URL).trim().replace(/\/$/,'');
+  const key=(syncMeta?.anonKey||SYNC_DEFAULT_KEY).trim();
   return {url,key};
 }
 async function rpc(name,args){
@@ -1846,7 +1909,6 @@ $('sync-unlink').onclick=async()=>{
 };
 window.addEventListener('online',()=>syncNow());
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) syncNow(); });
-$('sync-url').value=syncMeta?.url||SYNC_DEFAULT_URL; $('sync-key').value=syncMeta?.anonKey||SYNC_DEFAULT_KEY;
 syncStatus();
 syncNow();
 
