@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c1c1e">
-<title>家計簿</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="家計簿">
+<title>家計簿</title>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}}
@@ -61,6 +61,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label id="l-to" style="display:none">振替先</label><select id="f-to" style="display:none"></select>
     <label>メモ</label><input id="f-memo">
     <button id="f-save">記録する</button>
+    <button class="sub" id="f-cancel-edit" style="display:none">編集をやめる</button>
   </div>
 </section>
 
@@ -226,6 +227,41 @@ function cancelTx(s, txId) {
   return t;
 }
 
+// 編集: 費目・日付・メモは常に可。金額・支払い方法の変更は未払いの支払予定へ反映する。
+// 支払い記録済みの取引と返金は、金額・方法を変えると支払予定とずれるため費目等のみ。
+function editTx(s, txId, patch) {
+  const t = s.transactions.find(x => x.id === txId);
+  if (!t) throw new Error('tx not found');
+  if (t.cancelled) throw new Error('取消済みの取引は編集できない');
+  const structural = ['amount', 'accountId', 'cardId', 'fromId', 'toId']
+    .some(k => k in patch && (patch[k] ?? null) !== (t[k] ?? null));
+  const linked = s.schedules.filter(sc => sc.txIds.includes(txId));
+  if (structural && linked.some(sc => sc.paidAmount > 0))
+    throw new Error('支払い記録済みのため金額・支払い方法は変更できない（費目・日付・メモは可）');
+  if (structural && t.type === 'refund')
+    throw new Error('返金の金額・返金先は変更できない（費目・日付・メモは可）。直す場合は取消して再入力して');
+  const oldAmount = t.amount, oldCardId = t.cardId ?? null;
+  for (const k of ['date', 'amount', 'category', 'memo', 'accountId', 'cardId', 'fromId', 'toId'])
+    if (k in patch) t[k] = patch[k];
+  const newCardId = t.cardId ?? null;
+  const sc = linked[0];
+  if (sc && oldCardId && oldCardId === newCardId) {
+    sc.amount = Math.max(sc.paidAmount, sc.amount + (t.amount - oldAmount));
+    sc.dueDate = estimateDueDate(s.cards[newCardId], t.date);
+  } else {
+    if (sc && oldCardId) {
+      sc.amount = Math.max(sc.paidAmount, sc.amount - oldAmount);
+      sc.txIds = sc.txIds.filter(id => id !== txId);
+    }
+    if (newCardId && (t.type === 'expense' || t.type === 'emoney_charge')) {
+      const card = s.cards[newCardId];
+      const excess = Math.max(0, -(cardPayable(s, newCardId) - t.amount));
+      s.schedules.push({ id: uid('s'), cardId: newCardId, accountId: card.debitAccountId, dueDate: estimateDueDate(card, t.date), amount: Math.max(0, t.amount - excess), paidAmount: 0, txIds: [t.id] });
+    }
+  }
+  return t;
+}
+
 // 誤差脱漏（項目74）: 純資産が減る方向は支出、増える方向は収入
 function adjustDifference(s, { date, accountId, actualBalance }) {
   const calc = accountBalance(s, accountId);
@@ -338,7 +374,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,cancelTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -390,12 +426,46 @@ $('f-date').value=today();
 $('list-month').value=today().slice(0,7);
 $('list-month').onchange=render;
 
+let editingId=null;
+function endEdit(){
+  editingId=null;
+  $('f-type').disabled=false;
+  $('f-save').textContent='記録する';
+  $('f-cancel-edit').style.display='none';
+  $('f-amount').value=''; $('f-memo').value='';
+}
+$('f-cancel-edit').onclick=()=>{ endEdit(); document.querySelector('[data-t="list"]').click(); };
+function startEdit(t){
+  editingId=t.id;
+  document.querySelector('[data-t="add"]').click();
+  $('f-type').value=t.type; $('f-type').disabled=true;
+  fillForm();
+  $('f-date').value=t.date;
+  $('f-amount').value=t.amount;
+  if(t.category) $('f-cat').value=t.category;
+  if(t.type==='transfer'){ $('f-method').value='acc:'+t.fromId; $('f-to').value=t.toId; }
+  else if(t.cardId) $('f-method').value='card:'+t.cardId;
+  else if(t.accountId) $('f-method').value='acc:'+t.accountId;
+  $('f-memo').value=t.memo||'';
+  $('f-save').textContent='編集を保存する';
+  $('f-cancel-edit').style.display='';
+}
 $('f-save').onclick=()=>{
   const type=$('f-type').value, date=$('f-date').value, amount=parseInt($('f-amount').value,10);
   const memo=$('f-memo').value, cat=$('f-cat').value;
   if(!date||!(amount>0)){alert('日付と金額を入れて');return;}
   const [kind,id]=$('f-method').value.split(':');
   const acc=kind==='acc'?id:null, card=kind==='card'?id:null;
+  if(editingId){
+    if(['income','transfer','invest_out','invest_in'].includes(type)&&!acc){alert('口座・現金・電子マネーを選んで');return;}
+    const patch={date,amount,memo,accountId:acc,cardId:card};
+    if(['expense','income','refund'].includes(type)) patch.category=cat;
+    if(type==='transfer'){ patch.fromId=acc; patch.toId=$('f-to').value; patch.accountId=null; patch.cardId=null; }
+    try{ L.editTx(s,editingId,patch); }catch(e){ alert(e.message); return; }
+    save(); endEdit();
+    document.querySelector('[data-t="list"]').click();
+    return;
+  }
   if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
   else if(type==='income'){ if(!acc){alert('入金先は口座・現金・電子マネーを選んで');return;} L.income(s,{date,category:cat,amount,accountId:acc}); }
   else if(type==='suica') L.suicaCharge(s,{date,amount,accountId:acc,cardId:card});
@@ -440,8 +510,12 @@ function render(){
     const sign=['income','refund','invest_in'].includes(t.type)?'+':'−';
     const name=t.category||{transfer:'振替',emoney_charge:'電子マネーチャージ'}[t.type]||t.type;
     const method=t.cardId?s.cards[t.cardId]?.name:t.accountId?s.accounts[t.accountId]?.name:'';
-    return `<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return `<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
+  document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    startEdit(s.transactions.find(x=>x.id===a.dataset.edit));
+  });
   document.querySelectorAll('[data-cancel]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
     L.cancelTx(s,a.dataset.cancel); save(); render();
