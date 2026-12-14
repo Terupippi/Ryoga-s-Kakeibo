@@ -79,18 +79,20 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <input type="date" id="init-due" style="margin-top:8px">
     <button class="sub" id="init-add">初期未払いを追加</button>
   </div>
-  <div class="card"><div class="label">クラウドバックアップ・同期</div>
+  <div class="card"><div class="label">クラウド同期</div>
     <div id="sync-status"><small>未設定</small></div>
-    <label>Supabase URL</label><input id="sync-url" placeholder="https://xxxx.supabase.co" autocapitalize="off">
-    <label>Supabase anon key</label><input id="sync-key" placeholder="eyJ..." autocapitalize="off">
-    <button class="sub" id="sync-enable">この端末のデータをクラウドへ保存して有効化</button>
-    <button class="sub" id="sync-pair-code" style="display:none">別の端末用ペアリングコードを発行（10分有効）</button>
-    <div id="sync-code" style="text-align:center;font-size:24px;font-weight:700;letter-spacing:2px;padding:8px"></div>
-    <label>ペアリングコードでこの端末を紐付け（この端末のデータは置き換わる）</label>
-    <input id="sync-join-code" placeholder="コードを入力" autocapitalize="characters">
-    <button class="sub" id="sync-join">コードで紐付けてデータを取り込む</button>
+    <div id="sync-guide" style="font-size:14px;line-height:1.7;padding-top:8px"></div>
+    <input type="hidden" id="sync-url"><input type="hidden" id="sync-key">
+    <button id="sync-enable">① この端末で同期を始める</button>
+    <button class="sub" id="sync-pair-code" style="display:none">② 別の端末を追加するコードを出す</button>
+    <div id="sync-code" style="text-align:center;font-size:28px;font-weight:700;letter-spacing:3px;padding:8px"></div>
+    <div id="sync-join-area">
+      <label>すでに同期している端末が出したコードを入力</label>
+      <input id="sync-join-code" placeholder="例: ABCDEFG234" autocapitalize="characters" style="text-align:center;font-size:20px;letter-spacing:2px">
+      <button class="sub" id="sync-join">③ コードを入れてこの端末を追加</button>
+    </div>
     <button class="sub" id="sync-now" style="display:none">今すぐ同期</button>
-    <button class="sub" id="sync-unlink" style="display:none">この端末の紐付けを解除</button>
+    <button class="sub" id="sync-unlink" style="display:none">この端末の同期をやめる</button>
   </div>
   <div class="card"><div class="label">データ</div>
     <button class="sub" id="csv">CSVを書き出す</button>
@@ -879,6 +881,10 @@ function syncStatus(msg){
   const on=!!(syncMeta&&syncMeta.token);
   for(const id of ['sync-pair-code','sync-now','sync-unlink']) $(id).style.display=on?'':'none';
   $('sync-enable').style.display=on?'none':'';
+  $('sync-join-area').style.display=on?'none':'';
+  $('sync-guide').innerHTML=on
+    ?'この端末は同期中。入力した内容は自動でクラウドへ保存される。<br>別の端末でも同じデータを使うには、②でコードを出して、別の端末の設定でそのコードを入力する（10分以内）。'
+    :'最初にやることは1つだけ。<br><b>データが入っている端末</b>で①を押す。<br>別の端末では、①ではなく③にコードを入れる。';
 }
 function syncConfig(){
   const url=($('sync-url').value||syncMeta?.url||SYNC_DEFAULT_URL).trim().replace(/\/$/,'');
