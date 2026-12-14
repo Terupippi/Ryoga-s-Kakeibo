@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c1c1e">
+<title>家計簿</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon.svg">
-<title>家計簿</title>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}}
@@ -82,15 +82,14 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>種別</label>
     <select id="f-type">
       <option value="expense">支出</option><option value="income">収入</option>
-      <option value="suica">Suicaチャージ</option><option value="emoney_charge">電子マネーチャージ</option>
-      <option value="refund">返金</option><option value="transfer">振替</option>
-      <option value="invest_out">投資への支出</option><option value="invest_in">投資からの収入</option>
+      <option value="charge">チャージ</option>
     </select>
     <label>日付</label><input type="date" id="f-date">
     <label>金額（円）</label><input type="number" id="f-amount" inputmode="numeric" min="1">
     <label id="l-cat">費目</label><select id="f-cat"></select>
+    <label id="l-refund-cat" style="display:none">費目（返金）</label><select id="f-refund-cat" style="display:none"></select>
     <label id="l-method">支払い方法</label><select id="f-method"></select>
-    <label id="l-to" style="display:none">振替先</label><select id="f-to" style="display:none"></select>
+    <label id="l-to" style="display:none">チャージ先</label><select id="f-to" style="display:none"></select>
     <label>メモ</label><input id="f-memo">
     <button id="f-save">記録する</button>
     <button class="sub" id="f-cancel-edit" style="display:none">編集をやめる</button>
@@ -114,19 +113,21 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <p>「何にいくら使ったか」と「いつ口座から出るか」を分けて管理する。カードで買ったら買った日に支出として記録し、引き落とし日には支出にしない。</p>
       <ul><li>Suicaはチャージした時点で交通費。乗車時は記録しない</li>
       <li>楽天ペイ等の電子マネーは、使った時点で支出</li>
-      <li>投資への支出・投資からの収入は生活費と分けて集計し、保有分は純資産に入れない</li>
+      <li>証券口座へ・証券口座からの移動は生活費と分けて集計し、保有分は純資産に入れない</li>
       <li>ホームの「実質使える残高」は、口座残高から30日以内の引き落とし予定と期限超過分を引いたもの。今使っても引き落としに困らない金額の目安</li></ul></details>
     <details><summary>最初の設定</summary>
       <p>設定の「初期残高・既存負債」で、まず開始日を決める。初期残高には「開始日の前日終わり」の残高を、各口座・現金・電子マネーごとに入れる。</p>
       <p>開始日以降の入出金だけを記録・取り込むので、初期残高と重複しない。例：開始日が11/16なら、11/15終わりの残高を初期残高に入れ、11/16以降の明細を取り込む。</p>
       <p>すでにカード未払いがある場合は「初期未払いを追加」で登録する。初期残高・初期未払いは収入・支出に数えられない。</p></details>
     <details><summary>記録のしかた</summary>
-      <ul><li>入力タブで種別・日付・金額・費目・支払い方法を選んで「記録する」</li>
+      <ul><li>入力タブで支出・収入・チャージのどれかを選び、日付・金額・費目・支払い方法を選んで「記録する」</li>
+      <li>Suicaも楽天ペイ等も「チャージ」で同じように記録する（Suicaだけ内部でチャージ時点の交通費になる）</li>
+      <li>証券口座への移動は支出の費目「証券口座へ」、証券口座からの移動は収入の種類「証券口座から」で記録する</li>
       <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
       <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」</li>
-      <li>返金は種別「返金」で返金先を選ぶ。返金した月のマイナス支出になる。カード未払いを超える返金は、次回請求と相殺される</li>
+      <li>返金は収入の種類「返金」で費目と返金先を選ぶ。返金した月のマイナス支出になる。カード未払いを超える返金は、次回請求と相殺される</li>
       <li>支払い記録済みのカード支出と返金は、金額と支払い方法（返金先）を編集できない。取消して入れ直す</li>
-      <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。例：銀行から現金を下ろす、銀行から別の口座へ移す。コード決済へのチャージは種別「電子マネーチャージ」で記録し、使った時点で支出にする（Suicaとは逆）</li></ul></details>
+      <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。設定の「振替を記録」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
       <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
       <ul><li>引き落とし日が土日・祝日なら翌営業日に自動でずれる</li>
@@ -155,6 +156,16 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>名前を入れて追加</label>
     <input id="emoney-name" placeholder="例: PayPay">
     <button class="sub" id="emoney-add">追加する</button>
+  </div>
+  <div class="card"><div class="label">振替を記録</div>
+    <p style="font-size:13px;line-height:1.6"><small>お金の置き場所を移すだけの記録。支出にも収入にもならない。例：銀行から現金を下ろす。</small></p>
+    <label>日付</label><input type="date" id="tr-date">
+    <label>金額（円）</label><input type="number" id="tr-amount" inputmode="numeric" min="1">
+    <label>振替元</label><select id="tr-from"></select>
+    <label>振替先</label><select id="tr-to"></select>
+    <label>メモ</label><input id="tr-memo">
+    <button class="sub" id="tr-save">振替を記録する</button>
+    <button class="sub" id="tr-cancel-edit" style="display:none">編集をやめる</button>
   </div>
   <div class="card"><div class="label">初期残高・既存負債</div>
     <label>開始日（この日時点の残高を下に入れる）</label>
@@ -194,7 +205,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v25</small></p>
+  <p style="text-align:center"><small>バージョン v26</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -711,7 +722,8 @@ function monthlySummary(s, ym) {
 const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules,planImport,applyImport};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
-const INCOME_CATS=['給与','その他収入','誤差脱漏'];
+const INCOME_CATS=['給与','その他収入','誤差脱漏','証券口座から','返金'];
+const EXPENSE_CATS=[...CATEGORIES,'証券口座へ'];
 let s;
 function defaults(){
   const st=L.createState();
@@ -754,26 +766,63 @@ function methodOptions(){
   for(const c of Object.values(s.cards)) opts.push([`card:${c.id}`,c.name]);
   return opts;
 }
+let editingId=null, editingType=null;
+function isSuicaTx(t){ return t.type==='expense'&&t.category==='交通費'&&t.memo==='Suicaチャージ'; }
+// 画面の3分類（支出/収入/チャージ）＋選択内容 → 内部種別
+function internalType(){
+  const type=$('f-type').value, cat=$('f-cat').value;
+  if(type==='expense') return cat==='証券口座へ'?'invest_out':'expense';
+  if(type==='income') return cat==='証券口座から'?'invest_in':cat==='返金'?'refund':'income';
+  return $('f-to').value==='suica'?'suica':'emoney_charge';
+}
 function fillForm(){
   const type=$('f-type').value;
-  const cats=type==='income'?INCOME_CATS:CATEGORIES;
-  $('f-cat').innerHTML=cats.map(c=>`<option>${c}</option>`).join('');
-  const showCat=['expense','income','refund'].includes(type);
+  const prevCat=$('f-cat').value;
+  const cats=type==='income'?INCOME_CATS:EXPENSE_CATS;
+  $('f-cat').innerHTML=cats.map(c=>{
+    // 編集中は内部種別が変わる選択肢を選べなくする
+    let dis='';
+    if(editingId){
+      if(type==='expense'&&(c==='証券口座へ')!==(editingType==='invest_out')) dis=' disabled';
+      if(type==='income'&&((c==='証券口座から')!==(editingType==='invest_in')||(c==='返金')!==(editingType==='refund'))) dis=' disabled';
+    }
+    return `<option${dis}>${c}</option>`;
+  }).join('');
+  if(cats.includes(prevCat)) $('f-cat').value=prevCat;
+  const showCat=type!=='charge';
   $('l-cat').style.display=$('f-cat').style.display=showCat?'':'none';
+  $('l-cat').textContent=type==='income'?'種類':'費目';
+  const prevRefundCat=$('f-refund-cat').value;
+  $('f-refund-cat').innerHTML=CATEGORIES.map(c=>`<option>${c}</option>`).join('');
+  if(CATEGORIES.includes(prevRefundCat)) $('f-refund-cat').value=prevRefundCat;
+  const showRefundCat=type==='income'&&$('f-cat').value==='返金';
+  $('l-refund-cat').style.display=$('f-refund-cat').style.display=showRefundCat?'':'none';
   const prev=$('f-method').value;
   $('f-method').innerHTML=methodOptions().map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
   if(prev) $('f-method').value=prev;
-  const isTransfer=type==='transfer', isCharge=type==='emoney_charge';
-  const toAccounts=isCharge?Object.values(s.accounts).filter(a=>a.kind==='emoney'):Object.values(s.accounts);
+  const isCharge=type==='charge';
   const prevTo=$('f-to').value;
-  $('f-to').innerHTML=toAccounts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
+  $('f-to').innerHTML=[['suica','Suica'],...emoneys.map(a=>[a.id,a.name])].map(([v,n])=>{
+    let dis='';
+    if(editingId&&isCharge&&(v==='suica')!==(editingType==='suica')) dis=' disabled';
+    return `<option value="${v}"${dis}>${n}</option>`;
+  }).join('');
   if(prevTo) $('f-to').value=prevTo;
-  $('l-to').style.display=$('f-to').style.display=(isTransfer||isCharge)?'':'none';
-  $('l-to').textContent=isCharge?'チャージ先':'振替先';
-  $('l-method').textContent=isTransfer?'振替元':isCharge?'チャージ元':type==='refund'?'返金先':'支払い方法';
+  $('l-to').style.display=$('f-to').style.display=isCharge?'':'none';
+  $('l-to').textContent='チャージ先';
+  $('l-method').textContent=isCharge?'チャージ元':type==='income'?(showRefundCat?'返金先':'入金先'):'支払い方法';
+  // 振替フォーム（設定）
+  const accOpts=Object.values(s.accounts).map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  const prevFrom=$('tr-from').value, prevTrTo=$('tr-to').value;
+  $('tr-from').innerHTML=accOpts; $('tr-to').innerHTML=accOpts;
+  if(prevFrom) $('tr-from').value=prevFrom;
+  if(prevTrTo) $('tr-to').value=prevTrTo;
 }
 $('f-type').onchange=fillForm;
+$('f-cat').onchange=fillForm;
 $('f-date').value=today();
+$('tr-date').value=today();
 $('list-month').value=today().slice(0,7);
 $('list-month').onchange=render;
 function shiftMonth(ym,delta){
@@ -784,42 +833,88 @@ function shiftMonth(ym,delta){
 $('month-prev').onclick=()=>{ $('list-month').value=shiftMonth($('list-month').value,-1); calSelected=null; render(); };
 $('month-next').onclick=()=>{ $('list-month').value=shiftMonth($('list-month').value,1); calSelected=null; render(); };
 
-let editingId=null;
 function endEdit(){
-  editingId=null;
+  editingId=null; editingType=null;
   $('f-type').disabled=false;
   $('f-save').textContent='記録する';
   $('f-cancel-edit').style.display='none';
   $('f-amount').value=''; $('f-memo').value='';
+  fillForm();
 }
 $('f-cancel-edit').onclick=()=>{ endEdit(); document.querySelector('[data-t="list"]').click(); };
+let editingTransferId=null;
+function endTransferEdit(){
+  editingTransferId=null;
+  $('tr-save').textContent='振替を記録する';
+  $('tr-cancel-edit').style.display='none';
+  $('tr-amount').value=''; $('tr-memo').value='';
+}
+$('tr-cancel-edit').onclick=()=>{ endTransferEdit(); document.querySelector('[data-t="list"]').click(); };
+$('tr-save').onclick=()=>{
+  const date=$('tr-date').value, amount=parseInt($('tr-amount').value,10);
+  if(!date||!(amount>0)){toast('日付と金額を入れて');return;}
+  if($('tr-from').value===$('tr-to').value){toast('振替元と振替先が同じ');return;}
+  if(editingTransferId){
+    try{ L.editTx(s,editingTransferId,{date,amount,memo:$('tr-memo').value,fromId:$('tr-from').value,toId:$('tr-to').value,accountId:null,cardId:null}); }
+    catch(e){ toast(e.message); return; }
+    save(); endTransferEdit();
+    document.querySelector('[data-t="list"]').click();
+    return;
+  }
+  const t=L.transfer(s,{date,amount,fromId:$('tr-from').value,toId:$('tr-to').value});
+  t.memo=$('tr-memo').value;
+  save(); $('tr-amount').value=''; $('tr-memo').value='';
+  document.querySelector('[data-t="home"]').click();
+};
 function startEdit(t){
+  if(t.type==='transfer'){
+    editingTransferId=t.id;
+    document.querySelector('[data-t="settings"]').click();
+    fillForm();
+    $('tr-date').value=t.date;
+    $('tr-amount').value=t.amount;
+    $('tr-from').value=t.fromId; $('tr-to').value=t.toId;
+    $('tr-memo').value=t.memo||'';
+    $('tr-save').textContent='編集を保存する';
+    $('tr-cancel-edit').style.display='';
+    return;
+  }
   editingId=t.id;
+  editingType=isSuicaTx(t)?'suica':t.type;
   document.querySelector('[data-t="add"]').click();
-  $('f-type').value=t.type; $('f-type').disabled=true;
+  // 内部種別 → 3分類へ逆引き
+  $('f-type').value={expense:'expense',invest_out:'expense',income:'income',invest_in:'income',refund:'income',emoney_charge:'charge'}[editingType]||'charge';
+  $('f-type').disabled=true;
   fillForm();
   $('f-date').value=t.date;
   $('f-amount').value=t.amount;
-  if(t.category) $('f-cat').value=t.category;
-  if(t.type==='transfer'){ $('f-method').value='acc:'+t.fromId; $('f-to').value=t.toId; }
-  else if(t.type==='emoney_charge'){ $('f-to').value=t.emoneyId; if(t.cardId) $('f-method').value='card:'+t.cardId; else $('f-method').value='acc:'+t.accountId; }
-  else if(t.cardId) $('f-method').value='card:'+t.cardId;
+  if(editingType==='invest_out') $('f-cat').value='証券口座へ';
+  else if(editingType==='invest_in') $('f-cat').value='証券口座から';
+  else if(editingType==='refund'){ $('f-cat').value='返金'; fillForm(); $('f-refund-cat').value=t.category; }
+  else if(t.category) $('f-cat').value=t.category;
+  fillForm();
+  if(editingType==='refund') $('f-refund-cat').value=t.category;
+  if(editingType==='suica'){ $('f-to').value='suica'; }
+  else if(t.type==='emoney_charge'){ $('f-to').value=t.emoneyId; }
+  if(t.cardId) $('f-method').value='card:'+t.cardId;
   else if(t.accountId) $('f-method').value='acc:'+t.accountId;
-  $('f-memo').value=t.memo||'';
+  $('f-memo').value=editingType==='suica'?'':(t.memo||'');
   $('f-save').textContent='編集を保存する';
   $('f-cancel-edit').style.display='';
 }
 $('f-save').onclick=()=>{
-  const type=$('f-type').value, date=$('f-date').value, amount=parseInt($('f-amount').value,10);
-  const memo=$('f-memo').value, cat=$('f-cat').value;
+  const type=internalType(), date=$('f-date').value, amount=parseInt($('f-amount').value,10);
+  const memo=$('f-memo').value;
+  const cat=type==='refund'?$('f-refund-cat').value:$('f-cat').value;
   if(!date||!(amount>0)){toast('日付と金額を入れて');return;}
   const [kind,id]=$('f-method').value.split(':');
   const acc=kind==='acc'?id:null, card=kind==='card'?id:null;
   if(editingId){
-    if(['income','transfer','invest_out','invest_in'].includes(type)&&!acc){toast('口座・現金・電子マネーを選んで');return;}
-    const patch={date,amount,memo,accountId:acc,cardId:card};
+    if(type!==editingType){toast('種別は変更できない。取消して入れ直して');return;}
+    if(['income','invest_out','invest_in'].includes(type)&&!acc){toast('口座・現金・電子マネーを選んで');return;}
+    const patch={date,amount,accountId:acc,cardId:card};
+    if(type!=='suica') patch.memo=memo;
     if(['expense','income','refund'].includes(type)) patch.category=cat;
-    if(type==='transfer'){ patch.fromId=acc; patch.toId=$('f-to').value; patch.accountId=null; patch.cardId=null; }
     if(type==='emoney_charge') patch.emoneyId=$('f-to').value;
     try{ L.editTx(s,editingId,patch); }catch(e){ toast(e.message); return; }
     save(); endEdit();
@@ -827,13 +922,12 @@ $('f-save').onclick=()=>{
     return;
   }
   if(type==='expense') L.purchase(s,{date,category:cat,amount,accountId:acc,cardId:card,memo});
-  else if(type==='income'){ if(!acc){toast('入金先は口座・現金・電子マネーを選んで');return;} L.income(s,{date,category:cat,amount,accountId:acc}); }
+  else if(type==='income'){ if(!acc){toast('入金先は口座・現金・電子マネーを選んで');return;} const t=L.income(s,{date,category:cat,amount,accountId:acc}); t.memo=memo; }
   else if(type==='suica') L.suicaCharge(s,{date,amount,accountId:acc,cardId:card});
-  else if(type==='emoney_charge') L.emoneyCharge(s,{date,amount,emoneyId:$('f-to').value,accountId:acc,cardId:card});
-  else if(type==='refund') L.refund(s,{date,category:cat,amount,destAccountId:acc,cardId:card});
-  else if(type==='transfer'){ if(!acc){toast('振替元は口座・現金・電子マネーを選んで');return;} L.transfer(s,{date,amount,fromId:acc,toId:$('f-to').value}); }
-  else if(type==='invest_out'){ if(!acc){toast('出金元を選んで');return;} L.investBuy(s,{date,amount,accountId:acc}); }
-  else if(type==='invest_in'){ if(!acc){toast('入金先を選んで');return;} L.investSell(s,{date,amount,accountId:acc}); }
+  else if(type==='emoney_charge'){ const t=L.emoneyCharge(s,{date,amount,emoneyId:$('f-to').value,accountId:acc,cardId:card}); t.memo=memo; }
+  else if(type==='refund'){ const t=L.refund(s,{date,category:cat,amount,destAccountId:acc,cardId:card}); t.memo=memo; }
+  else if(type==='invest_out'){ if(!acc){toast('出金元を選んで');return;} const t=L.investBuy(s,{date,amount,accountId:acc}); t.memo=memo; }
+  else if(type==='invest_in'){ if(!acc){toast('入金先を選んで');return;} const t=L.investSell(s,{date,amount,accountId:acc}); t.memo=memo; }
   save(); $('f-amount').value=''; $('f-memo').value='';
   document.querySelector('[data-t="home"]').click();
 };
@@ -937,8 +1031,8 @@ function render(){
   $('month').innerHTML=
     `<div class="row"><span>支出</span><b>${yen(m.expense)}</b></div>`+
     `<div class="row"><span>収入</span><b>${yen(m.income)}</b></div>`+
-    `<div class="row"><span>投資への支出</span><b>${yen(m.investOut)}</b></div>`+
-    `<div class="row"><span>投資からの収入</span><b>${yen(m.investIn)}</b></div>`+
+    `<div class="row"><span>証券口座へ</span><b>${yen(m.investOut)}</b></div>`+
+    `<div class="row"><span>証券口座から</span><b>${yen(m.investIn)}</b></div>`+
     Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${c}</small></span><span>${yen(v)}</span></div>`).join('');
   const ym=$('list-month').value;
   const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -957,9 +1051,9 @@ function render(){
       head=`<div class="day-head" id="day-${t.date}"><span>${yy}年${mm}月${dd}日(${wd})</span><span class="${net>0?'pos':net<0?'neg':''}">${net>0?'+':net<0?'−':''}${yen(Math.abs(net))}</span></div>`;
     }
     const sign=['income','refund','invest_in'].includes(t.type)?'+':'−';
-    const name=t.category||{transfer:'振替',emoney_charge:'電子マネーチャージ'}[t.type]||t.type;
+    const name={invest_out:'証券口座へ',invest_in:'証券口座から',refund:'返金',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type;
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へチャージ`:t.cardId?s.cards[t.cardId]?.name:t.accountId?s.accounts[t.accountId]?.name:'';
-    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.type==='refund'&&t.category?`<small>（${t.category}）</small>`:''} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
