@@ -82,6 +82,9 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   <div class="card"><div class="label">データ</div>
     <button class="sub" id="csv">CSVを書き出す</button>
     <button class="sub" id="backup">全データバックアップを書き出す</button>
+    <label>銀行明細を取り込む（Museが作る取り込みファイル）</label><input type="file" id="bank-import" accept=".json">
+    <div id="import-list"></div>
+    <button class="sub" id="import-apply" style="display:none">選択した明細を取り込む</button>
     <label>バックアップから復旧</label><input type="file" id="restore" accept=".json">
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
@@ -460,6 +463,49 @@ function importBankTx(s, items) {
   return added;
 }
 
+// 銀行明細の取り込み計画: 重複・既存記録との照合・カード引き落とし・新規を判定
+function planImport(s, items) {
+  const seen = new Set([
+    ...s.transactions.map(x => x.externalId).filter(Boolean),
+    ...s.payments.map(x => x.externalId).filter(Boolean),
+  ]);
+  const usedTx = new Set();
+  return items.map(item => {
+    if (item.externalId && seen.has(item.externalId)) return { item, action: 'duplicate' };
+    const match = s.transactions.find(x => !x.cancelled && !x.externalId && !usedTx.has(x.id)
+      && x.accountId === item.accountId && x.date === item.date && x.amount === item.amount
+      && x.type === item.type);
+    if (match) { usedTx.add(match.id); return { item, action: 'match', txId: match.id }; }
+    if (item.type === 'expense') {
+      const sc = s.schedules.find(x => x.accountId === item.accountId
+        && x.amount - x.paidAmount === item.amount && x.dueDate
+        && Math.abs(Date.parse(x.dueDate) - Date.parse(item.date)) <= 10 * 86400000);
+      if (sc) return { item, action: 'payment', scheduleId: sc.id };
+    }
+    return { item, action: item.type };
+  });
+}
+function applyImport(s, planned) {
+  const counts = { duplicate: 0, match: 0, payment: 0, expense: 0, income: 0 };
+  for (const { item, action, txId, scheduleId } of planned) {
+    if (action === 'duplicate') { counts.duplicate++; continue; }
+    if (action === 'match') {
+      const t = s.transactions.find(x => x.id === txId);
+      if (t) { t.status = 'confirmed'; t.externalId = item.externalId; counts.match++; }
+    } else if (action === 'payment') {
+      const p = recordPayment(s, { date: item.date, scheduleId, amount: item.amount });
+      p.externalId = item.externalId; counts.payment++;
+    } else if (action === 'expense') {
+      const t = purchase(s, { date: item.date, category: 'その他', amount: item.amount, accountId: item.accountId, memo: item.description || '' });
+      t.status = 'confirmed'; t.externalId = item.externalId; counts.expense++;
+    } else if (action === 'income') {
+      const t = income(s, { date: item.date, category: 'その他収入', amount: item.amount, accountId: item.accountId });
+      t.status = 'confirmed'; t.externalId = item.externalId; t.memo = item.description || ''; counts.income++;
+    }
+  }
+  return counts;
+}
+
 // ---- 残高導出 ----
 function accountBalance(s, accountId) {
   const a = s.accounts[accountId];
@@ -552,7 +598,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules,planImport,applyImport};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -757,9 +803,53 @@ $('restore').onchange=async e=>{
     const data=JSON.parse(await f.text());
     if(data.version!==1||!data.state) throw new Error('形式が違う');
     if(!confirm('現在のデータを置き換えて復旧する？'))return;
-    s=data.state; save(); fillForm(); render();
+    s=data.state; save(); let plannedImport=[];
+$('bank-import').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(data.kind!=='bank-import'||!Array.isArray(data.items)) throw new Error('取り込みファイルの形式が違う');
+    plannedImport=L.planImport(s,data.items);
+    const label={duplicate:'取り込み済み',match:'既存記録と照合（確定にする）',payment:'カード引き落としとして記録',expense:'支出として新規記録',income:'収入として新規記録'};
+    $('import-list').innerHTML=plannedImport.map((pl,idx)=>{
+      const it=pl.item;
+      return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${pl.action==='duplicate'?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
+    }).join('')||'<small>明細なし</small>';
+    $('import-apply').style.display=plannedImport.some(pl=>pl.action!=='duplicate')?'':'none';
+  }catch(err){ alert('読み込めなかった: '+err.message); }
+};
+$('import-apply').onclick=()=>{
+  const sel=[...document.querySelectorAll('[data-imp]:checked')].map(c=>plannedImport[Number(c.dataset.imp)]);
+  const c=L.applyImport(s,sel);
+  save(); plannedImport=[]; $('import-list').innerHTML=''; $('import-apply').style.display='none'; $('bank-import').value='';
+  render();
+  alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
+};
+fillForm(); render();
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); } alert('復旧した');
   }catch(err){ alert('復旧できなかった: '+err.message); }
+};
+let plannedImport=[];
+$('bank-import').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(data.kind!=='bank-import'||!Array.isArray(data.items)) throw new Error('取り込みファイルの形式が違う');
+    plannedImport=L.planImport(s,data.items);
+    const label={duplicate:'取り込み済み',match:'既存記録と照合（確定にする）',payment:'カード引き落としとして記録',expense:'支出として新規記録',income:'収入として新規記録'};
+    $('import-list').innerHTML=plannedImport.map((pl,idx)=>{
+      const it=pl.item;
+      return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${pl.action==='duplicate'?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
+    }).join('')||'<small>明細なし</small>';
+    $('import-apply').style.display=plannedImport.some(pl=>pl.action!=='duplicate')?'':'none';
+  }catch(err){ alert('読み込めなかった: '+err.message); }
+};
+$('import-apply').onclick=()=>{
+  const sel=[...document.querySelectorAll('[data-imp]:checked')].map(c=>plannedImport[Number(c.dataset.imp)]);
+  const c=L.applyImport(s,sel);
+  save(); plannedImport=[]; $('import-list').innerHTML=''; $('import-apply').style.display='none'; $('bank-import').value='';
+  render();
+  alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
 fillForm(); render();
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
