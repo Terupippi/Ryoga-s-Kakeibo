@@ -838,8 +838,7 @@ $('import-apply').onclick=()=>{
   render();
   alert(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
 };
-fillForm(); render();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); alert('復旧した');
+fillForm(); render(); alert('復旧した');
   }catch(err){ alert('復旧できなかった: '+err.message); }
 };
 let plannedImport=[];
@@ -867,6 +866,8 @@ $('import-apply').onclick=()=>{
 
 // ---- クラウドバックアップ・同期（端末が本体、データ全体を1塊で同期） ----
 const SYNC_KEY='kakeibo-sync-v1';
+const SYNC_DEFAULT_URL='https://dtjtruufbqjnpzogpuoh.supabase.co';
+const SYNC_DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR0anRydXVmYnFqbnB6b2dwdW9oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNDk1NzksImV4cCI6MjExMjgyNTU3OX0.DPAiUbv_si_FUTsTbKsuAs9BsZuIcRmjTtGhkEJtRPQ';
 let syncMeta=null;
 try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY)); }catch{}
 let applyingRemote=false, syncTimer=null, syncBusy=false;
@@ -880,8 +881,8 @@ function syncStatus(msg){
   $('sync-enable').style.display=on?'none':'';
 }
 function syncConfig(){
-  const url=($('sync-url').value||syncMeta?.url||'').trim().replace(/\/$/,'');
-  const key=($('sync-key').value||syncMeta?.anonKey||'').trim();
+  const url=($('sync-url').value||syncMeta?.url||SYNC_DEFAULT_URL).trim().replace(/\/$/,'');
+  const key=($('sync-key').value||syncMeta?.anonKey||SYNC_DEFAULT_KEY).trim();
   if(!url||!key) throw new Error('Supabase URLとanon keyを入れて');
   return {url,key};
 }
@@ -978,11 +979,12 @@ $('sync-unlink').onclick=()=>{
 };
 window.addEventListener('online',()=>syncNow());
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) syncNow(); });
-if(syncMeta){ $('sync-url').value=syncMeta.url||''; $('sync-key').value=syncMeta.anonKey||''; }
+$('sync-url').value=syncMeta?.url||SYNC_DEFAULT_URL; $('sync-key').value=syncMeta?.anonKey||SYNC_DEFAULT_KEY;
 syncStatus();
 syncNow();
 
 fillForm(); render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
