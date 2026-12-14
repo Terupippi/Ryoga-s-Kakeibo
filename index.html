@@ -217,7 +217,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v28</small></p>
+  <p style="text-align:center"><small>バージョン v29</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -794,6 +794,7 @@ try{ s=JSON.parse(localStorage.getItem(KEY))||defaults(); }catch{ s=defaults(); 
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(s)); if(typeof markDirty==='function') markDirty();};
 if(L.migrateCategories(s)>0) localStorage.setItem(KEY,JSON.stringify(s)); // v28移行（冪等）。同期初期化前なのでsave()は使わない
 const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); // innerHTMLへ入れるユーザー入力用
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
@@ -860,12 +861,12 @@ function fillForm(){
   $('l-cat').style.display=$('f-cat').style.display=showCat?'':'none';
   $('l-cat').textContent=type==='income'?'種類':'費目';
   const prevSalary=$('f-salary').value;
-  $('f-salary').innerHTML='<option value="">指定なし</option>'+(s.salarySources||[]).map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('f-salary').innerHTML='<option value="">指定なし</option>'+(s.salarySources||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
   if(prevSalary) $('f-salary').value=prevSalary;
   const showSalary=type==='income'&&$('f-cat').value==='給与'&&(s.salarySources||[]).length>0;
   $('l-salary').style.display=$('f-salary').style.display=showSalary?'':'none';
   const prev=$('f-method').value;
-  $('f-method').innerHTML=methodOptions().map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
+  $('f-method').innerHTML=methodOptions().map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
   if(prev) $('f-method').value=prev;
   const isCharge=type==='charge';
   const prevTo=$('f-to').value;
@@ -873,14 +874,14 @@ function fillForm(){
   $('f-to').innerHTML=[['suica','交通系IC'],...emoneys.map(a=>[a.id,a.name])].map(([v,n])=>{
     let dis='';
     if(editingId&&isCharge&&(v==='suica')!==(editingType==='suica')) dis=' disabled';
-    return `<option value="${v}"${dis}>${n}</option>`;
+    return `<option value="${esc(v)}"${dis}>${esc(n)}</option>`;
   }).join('');
   if(prevTo) $('f-to').value=prevTo;
   $('l-to').style.display=$('f-to').style.display=isCharge?'':'none';
   $('l-to').textContent='チャージ先';
   $('l-method').textContent=isCharge?'チャージ元':type==='income'?'入金先':'支払い方法';
   // 振替フォーム（設定）
-  const accOpts=Object.values(s.accounts).map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  const accOpts=Object.values(s.accounts).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
   const prevFrom=$('tr-from').value, prevTrTo=$('tr-to').value;
   $('tr-from').innerHTML=accOpts; $('tr-to').innerHTML=accOpts;
   if(prevFrom) $('tr-from').value=prevFrom;
@@ -1057,14 +1058,14 @@ function render(){
   $('balances').innerHTML=Object.values(s.accounts).map(a=>{
     const u=L.usableBalance(s,a.id,today());
     const extra=a.kind==='bank'?`<div class="meta"><small>実質使える残高 ${yen(u.usable)}${u.overdue?` ／ <span class="warn">期限超過 ${yen(u.overdue)}</span>`:''}</small></div>`:'';
-    return `<div class="row"><span>${a.name}${extra}</span><b>${yen(u.balance)}</b></div>`;
+    return `<div class="row"><span>${esc(a.name)}${extra}</span><b>${yen(u.balance)}</b></div>`;
   }).join('')+Object.values(s.cards).map(c=>
-    `<div class="row"><span>${c.name} 未払い</span><b>${yen(L.cardPayable(s,c.id))}</b></div>`).join('');
+    `<div class="row"><span>${esc(c.name)} 未払い</span><b>${yen(L.cardPayable(s,c.id))}</b></div>`).join('');
   const open=s.schedules.filter(x=>x.amount-x.paidAmount>0).sort((a,b)=>(a.dueDate||'').localeCompare(b.dueDate||''));
   $('schedules').innerHTML=open.length?open.map(x=>{
     const name=x.cardId?s.cards[x.cardId].name:'その他';
     const over=x.dueDate&&x.dueDate<today();
-    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
+    return `<div class="row"><span>${esc(name)}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
@@ -1086,7 +1087,7 @@ function render(){
   $('payhistory').innerHTML=hist.length?hist.map(p=>{
     const sc=s.schedules.find(x=>x.id===p.scheduleId);
     const name=sc&&sc.cardId?s.cards[sc.cardId].name:'支払い';
-    return `<div class="row"><span>${name} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
+    return `<div class="row"><span>${esc(name)} <small>${esc(p.date)}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
@@ -1099,10 +1100,10 @@ function render(){
   $('month').innerHTML=
     `<div class="row"><span>支出</span><b>${yen(m.expense)}</b></div>`+
     `<div class="row"><span>収入</span><b>${yen(m.income)}</b></div>`+
-    Object.entries(m.incomeByCategory||{}).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${c}</small></span><span>${yen(v)}</span></div>`).join('')+
+    Object.entries(m.incomeByCategory||{}).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('')+
     `<div class="row"><span>証券口座へ</span><b>${yen(m.investOut)}</b></div>`+
     `<div class="row"><span>証券口座から</span><b>${yen(m.investIn)}</b></div>`+
-    Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${c}</small></span><span>${yen(v)}</span></div>`).join('');
+    Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('');
   const ym=$('list-month').value;
   const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
   renderCalendar(ym,txs);
@@ -1123,7 +1124,7 @@ function render(){
     const salarySrc=t.type==='income'&&t.category==='給与'&&t.salarySourceId?(s.salarySources||[]).find(x=>x.id===t.salarySourceId):null;
     const name=salarySrc?`給与（${salarySrc.name}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へチャージ`:t.cardId?s.cards[t.cardId]?.name:t.accountId?s.accounts[t.accountId]?.name:'';
-    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${name} ${t.memo?`<small>${t.memo}</small>`:''}<div class="meta">${t.date} ${method||''} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(t.date)} ${esc(method||'')} ${t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
@@ -1134,11 +1135,11 @@ function render(){
     L.cancelTx(s,a.dataset.cancel); save(); render();
   });
   $('initials').innerHTML=Object.values(s.accounts).map(a=>
-    `<label>${a.name} 初期残高（開始日時点）</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
+    `<label>${esc(a.name)} 初期残高（開始日時点）</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
   const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
-    `<div class="row"><span>${a.name}</span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
+    `<div class="row"><span>${esc(a.name)}</span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-del-emoney]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delEmoney;
@@ -1149,7 +1150,7 @@ function render(){
   });
   const salarySources=s.salarySources||[];
   $('salary-list').innerHTML=salarySources.length?salarySources.map(x=>
-    `<div class="row"><span>${x.name}</span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'<small>なし（給与はひとまとめ）</small>';
+    `<div class="row"><span>${esc(x.name)}</span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'<small>なし（給与はひとまとめ）</small>';
   document.querySelectorAll('[data-del-salary]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delSalary;
@@ -1162,7 +1163,7 @@ function render(){
   $('emoney-presets').innerHTML=presets.map(n=>`<button class="sub" data-add-emoney="${n}" style="width:auto;padding:8px 14px;margin:8px 6px 0 0;font-size:14px">＋ ${n}</button>`).join('');
   document.querySelectorAll('[data-add-emoney]').forEach(b=>b.onclick=()=>addEmoney(b.dataset.addEmoney));
   $('opening-date').value=s.openingDate||'';
-  $('init-card').innerHTML=Object.values(s.cards).map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  $('init-card').innerHTML=Object.values(s.cards).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
 }
 function addEmoney(name){
   name=(name||'').trim(); if(!name)return;
@@ -1212,10 +1213,10 @@ function download(name,text,type='text/plain'){
   }catch(e){ /* テキスト表示にフォールバック */ }
 }
 $('csv').onclick=()=>{
-  const esc=v=>`"${String(v??'').replaceAll('"','""')}"`;
+  const csvEsc=v=>`"${String(v??'').replaceAll('"','""')}"`;
   const rows=[['id','日付','種別','費目','給与振込元','金額','口座','カード','状態','取消','メモ']];
   for(const t of s.transactions) rows.push([t.id,t.date,t.type,t.category||'',(s.salarySources||[]).find(x=>x.id===t.salarySourceId)?.name||'',t.amount,t.accountId||'',t.cardId||'',t.status,t.cancelled?'1':'',t.memo||'']);
-  download(`kakeibo-${today()}.csv`,'\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\n'),'text/csv');
+  download(`kakeibo-${today()}.csv`,'\ufeff'+rows.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
 };
 $('backup').onclick=()=>download(`kakeibo-backup-${today()}.json`,JSON.stringify({version:1,exportedAt:new Date().toISOString(),state:s},null,2),'application/json');
 $('restore').onchange=async e=>{
@@ -1224,29 +1225,8 @@ $('restore').onchange=async e=>{
     const data=JSON.parse(await f.text());
     if(data.version!==1||!data.state) throw new Error('形式が違う');
     if(!await askConfirm('現在のデータを置き換えて復旧する？','復旧する'))return;
-    s=data.state; L.migrateCategories(s); save(); let plannedImport=[];
-$('bank-import').onchange=async e=>{
-  const f=e.target.files[0]; if(!f)return;
-  try{
-    const data=JSON.parse(await f.text());
-    if(data.kind!=='bank-import'||!Array.isArray(data.items)) throw new Error('取り込みファイルの形式が違う');
-    plannedImport=L.planImport(s,data.items);
-    const label={before_opening:'開始日より前（初期残高に含まれるため除外）',duplicate:'取り込み済み',match:'既存記録と照合（確定にする）',payment:'カード引き落としとして記録',expense:'支出として新規記録',income:'収入として新規記録'};
-    $('import-list').innerHTML=plannedImport.map((pl,idx)=>{
-      const it=pl.item;
-      return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${['duplicate','before_opening'].includes(pl.action)?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
-    }).join('')||'<small>明細なし</small>';
-    $('import-apply').style.display=plannedImport.some(pl=>!['duplicate','before_opening'].includes(pl.action))?'':'none';
-  }catch(err){ toast('読み込めなかった: '+err.message); }
-};
-$('import-apply').onclick=()=>{
-  const sel=[...document.querySelectorAll('[data-imp]:checked')].map(c=>plannedImport[Number(c.dataset.imp)]);
-  const c=L.applyImport(s,sel);
-  save(); plannedImport=[]; $('import-list').innerHTML=''; $('import-apply').style.display='none'; $('bank-import').value='';
-  render();
-  toast(`取り込んだ: 新規支出${c.expense}件・収入${c.income}件・引き落とし${c.payment}件・照合${c.match}件`);
-};
-fillForm(); render(); toast('復旧した');
+    s=data.state; L.migrateCategories(s); save();
+    fillForm(); render(); toast('復旧した');
   }catch(err){ toast('復旧できなかった: '+err.message); }
 };
 let plannedImport=[];
@@ -1259,7 +1239,7 @@ $('bank-import').onchange=async e=>{
     const label={before_opening:'開始日より前（初期残高に含まれるため除外）',duplicate:'取り込み済み',match:'既存記録と照合（確定にする）',payment:'カード引き落としとして記録',expense:'支出として新規記録',income:'収入として新規記録'};
     $('import-list').innerHTML=plannedImport.map((pl,idx)=>{
       const it=pl.item;
-      return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${['duplicate','before_opening'].includes(pl.action)?'disabled':'checked'} style="width:auto"> ${it.date} ${it.description||''}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
+      return `<div class="row"><span><label style="display:inline;margin:0"><input type="checkbox" data-imp="${idx}" ${['duplicate','before_opening'].includes(pl.action)?'disabled':'checked'} style="width:auto"> ${esc(it.date)} ${esc(it.description||'')}</label><div class="meta"><small>${label[pl.action]}</small></div></span><b>${it.type==='income'?'+':'−'}${yen(it.amount)}</b></div>`;
     }).join('')||'<small>明細なし</small>';
     $('import-apply').style.display=plannedImport.some(pl=>!['duplicate','before_opening'].includes(pl.action))?'':'none';
   }catch(err){ toast('読み込めなかった: '+err.message); }
