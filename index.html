@@ -77,12 +77,13 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .breadcrumb button{width:auto;margin:0;padding:6px 2px;background:none;color:var(--accent);font-size:15px;font-weight:600}
 .breadcrumb .sep{color:var(--muted)}
 .breadcrumb .current{color:var(--text);font-weight:600}
+.order-btns{display:flex;gap:6px}.order-btns button{width:auto;margin:0;padding:6px 12px;font-size:15px}.order-btns button:disabled{opacity:.35}
 .day-head{display:flex;justify-content:space-between;background:var(--border);border-radius:6px;padding:5px 8px;margin:14px 0 2px;font-size:13px;font-weight:600;scroll-margin-top:calc(76px + var(--safe-top))}
 @media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v41</span></h1></header>
+<header><h1>家計簿<span class="version">v42</span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -123,14 +124,18 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 
 <section id="settings">
 <div id="settings-menu" class="settings-menu">
-  <button data-settings-page="methods"><span>支払い手段・カード登録</span><span>›</span></button>
+  <button data-settings-page="methods"><span>支払い方法</span><span>›</span></button>
   <button data-settings-page="subscriptions"><span>サブスク登録</span><span>›</span></button>
   <button data-settings-page="initial"><span>初期残高・既存負債</span><span>›</span></button>
   <button data-settings-page="sync"><span>クラウド同期・バックアップ</span><span>›</span></button>
   <button data-settings-page="help"><span>使い方</span><span>›</span></button>
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
-  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い手段・カード登録</span></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い方法</span></div>
+  <div class="card"><div class="label">順番設定</div>
+    <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・収入・チャージ・振替・サブスクの選択肢に同じ順番で反映される。</small></p>
+    <div id="method-order-list"></div>
+  </div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
     <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
     <div id="emoney-list"></div>
@@ -249,7 +254,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。入力タブの「振替」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
       <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
-      <ul><li>カードは設定の「支払い手段・カード登録」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
+      <ul><li>カードは設定の「支払い方法」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
+      <li>支払い方法の選択肢の並びは、設定の「支払い方法」の「順番設定」で↑↓を使って入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
       <li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
@@ -313,13 +319,16 @@ function createState() {
     initialLiabilities: [], // {id, cardId?, kind, amount, accountId, dueDate|null}
     salarySources: [], // [{id, name}] 給与振込元（詳細設定で追加。空なら給与はひとまとめ）
     subscriptions: [], // [{id, name, amount, category, payType:'immediate'|'card', accountId, cardId, startDate, cycle, skippedDates:[]}] サブスク契約（v37・別計算はv38）
+    paymentOrder: [],  // ['acc:<id>'|'card:<id>', ...] 支払い方法の表示順（v42）。空ならデフォルト順（カード→コード決済→現金→口座）
     openingDate: null, // 開始日。この日時点（前日終わり）の残高が初期残高。これより前の明細は取り込まない
     archivedPayments: { byAccount: {}, byCard: {}, other: 0 }, // 30日経過で履歴を捨てた支払いの累計（残高への影響は保持）
   };
 }
 
 function addAccount(s, { id, name, kind, initial = 0 }) {
+  const isNew = !s.accounts[id];
   s.accounts[id] = { id, name, kind, initial };
+  if (isNew) appendPaymentOrder(s, 'acc:' + id); // 新規追加は末尾（v42）
   return s;
 }
 const MAX_CARDS = 20; // カードは自分で追加でき、最大20枚（v39）
@@ -328,7 +337,9 @@ function addCard(s, card) {
   const { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset } = card;
   if (!s.cards[id] && Object.keys(s.cards).length >= MAX_CARDS)
     throw new Error(`カードは最大${MAX_CARDS}枚まで`);
+  const isNew = !s.cards[id];
   s.cards[id] = { id, name, debitAccountId, closingDay, debitDay, debitMonthOffset };
+  if (isNew) appendPaymentOrder(s, 'card:' + id); // 新規追加は末尾（v42）
   return s;
 }
 // カード削除: 記録（取引・支払予定・初期未払い・サブスク契約）があるカードは削除不可（v39）
@@ -342,7 +353,53 @@ function deleteCard(s, cardId) {
   if (!s.cards[cardId]) return false;
   if (cardInUse(s, cardId)) throw new Error('記録があるため削除できない');
   delete s.cards[cardId];
+  if (Array.isArray(s.paymentOrder)) s.paymentOrder = s.paymentOrder.filter(k => k !== 'card:' + cardId);
   return true;
+}
+
+// 支払い方法の順番（v42）: 口座・現金・電子マネー・カード全部を1つの並びで扱う。
+// デフォルト順は分類順: カード → コード決済（電子マネー）→ 現金 → 口座（デビットカード扱い）。
+// 分類の中では登録順。例: 楽天JCB／PayPay VISA／楽天ペイ／現金／楽天銀行／ゆうちょ銀行。
+// paymentOrder が空ならデフォルト順。順番にないもの（新規追加）は末尾、消えたものは除く
+function defaultPaymentKeys(s) {
+  const accounts = Object.values(s.accounts || {});
+  const byKind = kind => accounts.filter(a => a.kind === kind).map(a => 'acc:' + a.id);
+  const bank = accounts.filter(a => a.kind !== 'emoney' && a.kind !== 'cash').map(a => 'acc:' + a.id);
+  return [...Object.keys(s.cards || {}).map(id => 'card:' + id),
+          ...byKind('emoney'), ...byKind('cash'), ...bank];
+}
+function appendPaymentOrder(s, key) {
+  // 現在の並びを確定させてから末尾へ。未設定（デフォルト順）でも新規追加が末尾になる
+  const keys = paymentMethods(s).map(m => m.key).filter(k => k !== key);
+  s.paymentOrder = [...keys, key];
+}
+function paymentMethods(s) {
+  const all = new Map();
+  for (const a of Object.values(s.accounts || {})) all.set('acc:' + a.id, { key: 'acc:' + a.id, kind: 'account', id: a.id, name: a.name });
+  for (const c of Object.values(s.cards || {})) all.set('card:' + c.id, { key: 'card:' + c.id, kind: 'card', id: c.id, name: c.name });
+  const order = Array.isArray(s.paymentOrder) ? s.paymentOrder : [];
+  const seen = new Set(), out = [];
+  for (const k of order) if (all.has(k) && !seen.has(k)) { seen.add(k); out.push(all.get(k)); }
+  for (const k of defaultPaymentKeys(s)) if (!seen.has(k)) { seen.add(k); out.push(all.get(k)); }
+  return out;
+}
+// 順番の入れ替え。dir=-1で上へ、+1で下へ。端では何もしない
+function movePaymentMethod(s, key, dir) {
+  const keys = paymentMethods(s).map(m => m.key);
+  const i = keys.indexOf(key), j = i + dir;
+  if (i < 0 || j < 0 || j >= keys.length) return false;
+  [keys[i], keys[j]] = [keys[j], keys[i]];
+  s.paymentOrder = keys;
+  return true;
+}
+// 順番から消えたもの・重複を取り除く（移行用。未設定の空はそのまま）
+function migratePaymentOrder(s) {
+  if (!Array.isArray(s.paymentOrder)) { s.paymentOrder = []; return 1; }
+  const valid = new Set(defaultPaymentKeys(s)), seen = new Set();
+  const cleaned = s.paymentOrder.filter(k => valid.has(k) && !seen.has(k) && seen.add(k));
+  if (cleaned.length === s.paymentOrder.length) return 0;
+  s.paymentOrder = cleaned;
+  return 1;
 }
 
 // 給与振込元: 一覧取得とID→名前解決はここ1か所（UI・集計・CSVが共用）
@@ -1124,10 +1181,10 @@ function migrateCards(s) {
 
 // 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
 function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
-  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + mergeSchedules(s);
+  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + mergeSchedules(s);
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 const KEY='kakeibo-v1';
 const EXPENSE_CATS=L.EXPENSE_CATEGORIES; // 費目リストの正はledger.js
 const INCOME_CATS=L.INCOME_CATEGORIES;
@@ -1140,6 +1197,7 @@ function defaults(){
   L.addAccount(st,{id:'rpay',name:'楽天ペイ',kind:'emoney',initial:0});
   L.addCard(st,{id:'rakuten-jcb',name:'楽天JCB',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
   L.addCard(st,{id:'paypay-visa',name:'PayPay VISA',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
+  st.paymentOrder=[]; // 未設定に戻し、デフォルト順（カード→コード決済→現金→口座）で表示する
   return st;
 }
 try{ s=JSON.parse(localStorage.getItem(KEY))||defaults(); }catch{ s=defaults(); }
@@ -1180,12 +1238,10 @@ function showSettingsPage(page){
 document.querySelectorAll('[data-settings-page]').forEach(b=>b.onclick=()=>showSettingsPage(b.dataset.settingsPage));
 document.querySelectorAll('[data-settings-back]').forEach(b=>b.onclick=()=>showSettingsPage(null));
 
-function methodOptions(){
-  const opts=[];
-  for(const a of Object.values(s.accounts)) opts.push([`acc:${a.id}`,a.name]);
-  for(const c of Object.values(s.cards)) opts.push([`card:${c.id}`,c.name]);
-  return opts;
-}
+// 支払い方法の並びは順番設定（L.paymentMethods）が正。全ての選択肢が同じ順番を参照する（v42）
+function methodOptions(){ return L.paymentMethods(s).map(m=>[m.key,m.name]); }
+function orderedAccounts(){ return L.paymentMethods(s).filter(m=>m.kind==='account').map(m=>s.accounts[m.id]); }
+function orderedCards(){ return L.paymentMethods(s).filter(m=>m.kind==='card').map(m=>s.cards[m.id]); }
 let editingId=null, editingType=null;
 // 入力画面の4分類タブ（支出/収入/チャージ/振替）。日付・金額・メモは共通欄なので切替で消えない
 let fType='expense', fTypeLocked=false;
@@ -1233,8 +1289,8 @@ function fillForm(){
   if(prev) $('f-method').value=prev;
   const isCharge=type==='charge', isTransfer=type==='transfer';
   const prevTo=$('f-to').value, prevFrom=$('f-from').value;
-  const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
-  const accOpts=Object.values(s.accounts).map(a=>[a.id,a.name]);
+  const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
+  const accOpts=orderedAccounts().map(a=>[a.id,a.name]);
   $('f-from').innerHTML=accOpts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
   if(prevFrom) $('f-from').value=prevFrom;
   $('l-from').style.display=$('f-from').style.display=isTransfer?'':'none';
@@ -1255,8 +1311,8 @@ function fillForm(){
   if(subCats.includes(prevSubCat)) $('sub-cat').value=prevSubCat;
   const subPayType=$('sub-pay-type').value;
   const subMethodOpts=subPayType==='card'
-    ? Object.values(s.cards).map(c=>[`card:${c.id}`,c.name])
-    : Object.values(s.accounts).map(a=>[`acc:${a.id}`,a.name]);
+    ? orderedCards().map(c=>[`card:${c.id}`,c.name])
+    : orderedAccounts().map(a=>[`acc:${a.id}`,a.name]);
   $('l-sub-method').textContent=subPayType==='card'?'カード':'支払い元（口座・現金・電子マネー）';
   $('sub-method').innerHTML=subMethodOpts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
   if(subMethodOpts.some(([v])=>v===prevSubMethod)) $('sub-method').value=prevSubMethod;
@@ -1537,12 +1593,12 @@ function render(){
   if(L.ensureSubscriptionFuture(s,today())>0) save(); // サブスク: 請求日到来分の通常支出化＋未来分の予定補充（常に12か月先まで）
   if(L.prunePayments(s)>0) save(); // 支払い履歴の30日破棄のみ。移行はmigrateAll（起動・復旧・同期取り込み時）
   $('networth').textContent=yen(L.netWorth(s));
-  $('balances').innerHTML=Object.values(s.accounts).map(a=>{
-    const u=L.usableBalance(s,a.id,today());
+  $('balances').innerHTML=L.paymentMethods(s).map(m=>{
+    if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id))}</b></div>`;
+    const a=s.accounts[m.id], u=L.usableBalance(s,a.id,today());
     const extra=a.kind==='bank'?`<div class="meta"><small>実質使える残高 ${yen(u.usable)}${u.overdue?` ／ <span class="warn">期限超過 ${yen(u.overdue)}</span>`:''}</small></div>`:'';
     return `<div class="row"><span>${esc(a.name)}${extra}</span><b>${yen(u.balance)}</b></div>`;
-  }).join('')+Object.values(s.cards).map(c=>
-    `<div class="row"><span>${esc(c.name)} 未払い</span><b>${yen(L.cardPayable(s,c.id))}</b></div>`).join('');
+  }).join('');
   const open=s.schedules.filter(x=>x.amount-x.paidAmount>0).sort((a,b)=>(a.dueDate||'').localeCompare(b.dueDate||''));
   $('schedules').innerHTML=open.length?open.map(x=>{
     const name=x.cardId?s.cards[x.cardId].name:'その他';
@@ -1616,10 +1672,10 @@ function render(){
     e.preventDefault();
     L.cancelTx(s,a.dataset.cancel); save(); render();
   });
-  $('initials').innerHTML=Object.values(s.accounts).map(a=>
+  $('initials').innerHTML=orderedAccounts().map(a=>
     `<label>${esc(a.name)} 初期残高（開始日時点）</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
-  const emoneys=Object.values(s.accounts).filter(a=>a.kind==='emoney');
+  const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
     `<div class="row"><span>${esc(a.name)}</span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-del-emoney]').forEach(a=>a.onclick=async e=>{
@@ -1628,7 +1684,7 @@ function render(){
     const used=s.transactions.some(x=>!x.cancelled&&(x.accountId===id||x.emoneyId===id||x.fromId===id||x.toId===id));
     if(used){toast('記録があるため削除できない。残高を0にして残して');return;}
     if(!await askConfirm(`${s.accounts[id].name} を削除する？`,'削除する'))return;
-    delete s.accounts[id]; save(); fillForm(); render();
+    delete s.accounts[id]; if(Array.isArray(s.paymentOrder)) s.paymentOrder=s.paymentOrder.filter(k=>k!=='acc:'+id); save(); fillForm(); render();
   });
   const salarySources=L.salarySources(s);
   $('salary-list').innerHTML=salarySources.length?salarySources.map(x=>
@@ -1645,9 +1701,9 @@ function render(){
   $('emoney-presets').innerHTML=presets.map(n=>`<button class="sub" data-add-emoney="${n}" style="width:auto;padding:8px 14px;margin:8px 6px 0 0;font-size:14px">＋ ${n}</button>`).join('');
   document.querySelectorAll('[data-add-emoney]').forEach(b=>b.onclick=()=>addEmoney(b.dataset.addEmoney));
   $('opening-date').value=s.openingDate||'';
-  $('init-card').innerHTML=Object.values(s.cards).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  $('init-card').innerHTML=orderedCards().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   const cardCount=Object.keys(s.cards).length;
-  $('card-list').innerHTML=Object.values(s.cards).map(c=>
+  $('card-list').innerHTML=orderedCards().map(c=>
     `<div class="row"><span>${esc(c.name)} <small>未払い ${yen(L.cardPayable(s,c.id))}</small></span><span><a href="#" data-del-card="${esc(c.id)}">削除</a></span></div>`).join('');
   document.querySelectorAll('[data-del-card]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
@@ -1658,14 +1714,14 @@ function render(){
     save(); fillForm(); render();
   });
   const prevDebitAcc=$('card-debit-account').value;
-  $('card-debit-account').innerHTML=Object.values(s.accounts).filter(a=>a.kind!=='emoney')
+  $('card-debit-account').innerHTML=orderedAccounts().filter(a=>a.kind!=='emoney')
     .map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
   if(prevDebitAcc) $('card-debit-account').value=prevDebitAcc;
   $('card-add').disabled=cardCount>=L.MAX_CARDS;
   $('card-limit').innerHTML=cardCount>=L.MAX_CARDS
     ?`<span class="warn">カードは最大${L.MAX_CARDS}枚まで。追加するには記録がないカードを削除して。</span>`
     :`<small>現在${cardCount}枚／最大${L.MAX_CARDS}枚</small>`;
-  $('card-schedule-list').innerHTML=Object.values(s.cards).map(c=>`
+  $('card-schedule-list').innerHTML=orderedCards().map(c=>`
     <div style="border-top:1px solid var(--border);padding:10px 0">
       <b>${esc(c.name)}</b>
       <label>締め日（1〜31、31は月末）</label>
@@ -1688,6 +1744,12 @@ function render(){
   document.querySelectorAll('[data-card-debit]').forEach(i=>i.onchange=()=>setCardDay(i.dataset.cardDebit,'debitDay',i.value));
   document.querySelectorAll('[data-card-offset]').forEach(i=>i.onchange=()=>{
     s.cards[i.dataset.cardOffset].debitMonthOffset=parseInt(i.value,10); save(); toast('保存した。変更後に記録した分から効く');
+  });
+  const methods=L.paymentMethods(s);
+  $('method-order-list').innerHTML=methods.map((m,i)=>
+    `<div class="row"><span>${esc(m.name)}</span><span class="order-btns"><button type="button" class="sub" data-move-method="${esc(m.key)}" data-move-dir="-1" ${i===0?'disabled':''} aria-label="上へ">↑</button><button type="button" class="sub" data-move-method="${esc(m.key)}" data-move-dir="1" ${i===methods.length-1?'disabled':''} aria-label="下へ">↓</button></span></div>`).join('');
+  document.querySelectorAll('[data-move-method]').forEach(b=>b.onclick=()=>{
+    if(L.movePaymentMethod(s,b.dataset.moveMethod,parseInt(b.dataset.moveDir,10))){ save(); fillForm(); render(); }
   });
   renderSubscriptions();
 }
