@@ -133,6 +133,62 @@ function tx(s, t) {
   return r;
 }
 
+
+// 日本の祝日（国民の祝日に関する法律の通常ルール。臨時の祝日は含まない）
+function nthMonday(y, m, n) { // m: 0-indexed
+  const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
+  return 1 + ((8 - first) % 7) + (n - 1) * 7;
+}
+function holidaysOfYear(y) {
+  const set = new Set();
+  const add = (m, d) => set.add(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+  add(1, 1); add(1, nthMonday(y, 0, 2)); add(2, 11); add(2, 23);
+  add(3, Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4))); // 春分の日
+  add(4, 29); add(5, 3); add(5, 4); add(5, 5);
+  add(7, nthMonday(y, 6, 3)); add(8, 11); add(9, nthMonday(y, 8, 3));
+  add(9, Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4))); // 秋分の日
+  add(10, nthMonday(y, 9, 2)); add(11, 3); add(11, 23);
+  // 振替休日: 祝日が日曜なら、その後の最初の平日（祝日でない日）
+  for (const ds of [...set]) {
+    const d = new Date(ds + 'T00:00:00Z');
+    if (d.getUTCDay() === 0) {
+      do { d.setUTCDate(d.getUTCDate() + 1); } while (set.has(d.toISOString().slice(0, 10)));
+      set.add(d.toISOString().slice(0, 10));
+    }
+  }
+  // 国民の休日: 前後が祝日の平日
+  for (let m = 0; m < 12; m++) for (let day = 1; day <= 31; day++) {
+    const d = new Date(Date.UTC(y, m, day));
+    if (d.getUTCMonth() !== m) continue;
+    const ds = d.toISOString().slice(0, 10);
+    if (set.has(ds) || d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    const prev = new Date(d); prev.setUTCDate(day - 1);
+    const next = new Date(d); next.setUTCDate(day + 1);
+    if (set.has(prev.toISOString().slice(0, 10)) && set.has(next.toISOString().slice(0, 10))) set.add(ds);
+  }
+  return set;
+}
+const holidayCache = {};
+function isHoliday(dateStr) {
+  const y = Number(dateStr.slice(0, 4));
+  if (!holidayCache[y]) holidayCache[y] = holidaysOfYear(y);
+  return holidayCache[y].has(dateStr);
+}
+// 営業日: 土日・祝日・銀行休業日（12/31〜1/3）以外
+function isBusinessDay(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  const dow = d.getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  const m = d.getUTCMonth() + 1, day = d.getUTCDate();
+  if ((m === 12 && day === 31) || (m === 1 && day <= 3)) return false;
+  return !isHoliday(dateStr);
+}
+function nextBusinessDay(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  while (!isBusinessDay(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 // カード支払予定日の推定（項目70）: 締め日以前なら当月締め、以降なら翌月締め
 function estimateDueDate(card, purchaseDate) {
   const d = new Date(purchaseDate + 'T00:00:00Z');
@@ -140,7 +196,21 @@ function estimateDueDate(card, purchaseDate) {
   if (d.getUTCDate() > card.closingDay) m += 1;
   m += card.debitMonthOffset;
   const due = new Date(Date.UTC(y, m, card.debitDay));
-  return due.toISOString().slice(0, 10);
+  // 引き落とし日が土日・祝日・銀行休業日なら翌営業日へ移行
+  return nextBusinessDay(due.toISOString().slice(0, 10));
+}
+
+// 既存の未払い支払予定の引き落とし日を営業日ルールで再計算する（移行用）
+function adjustScheduleDates(s) {
+  let changed = 0;
+  for (const sc of s.schedules) {
+    if (!sc.cardId || sc.amount - sc.paidAmount <= 0 || !s.cards[sc.cardId]) continue;
+    const t = s.transactions.find(x => sc.txIds.includes(x.id));
+    const nd = t ? estimateDueDate(s.cards[sc.cardId], t.date)
+                 : (sc.dueDate ? nextBusinessDay(sc.dueDate) : null);
+    if (nd && nd !== sc.dueDate) { sc.dueDate = nd; changed++; }
+  }
+  return changed;
 }
 
 // 通常購入: 現金・口座・デビット・電子マネーは残高減、カードは未払い増＋支払予定
@@ -410,7 +480,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -515,7 +585,7 @@ $('f-save').onclick=()=>{
 };
 
 function render(){
-  if(L.prunePayments(s)>0) save();
+  if(L.prunePayments(s)+L.adjustScheduleDates(s)>0) save();
   $('networth').textContent=yen(L.netWorth(s));
   $('balances').innerHTML=Object.values(s.accounts).map(a=>{
     const u=L.usableBalance(s,a.id,today());
