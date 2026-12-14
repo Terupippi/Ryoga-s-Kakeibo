@@ -42,6 +42,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
   <div class="card"><div class="label">口座・残高</div><div id="balances"></div></div>
   <div class="card"><div class="label">支払予定（未払い）</div><div id="schedules"></div></div>
+  <div class="card"><div class="label">支払い履歴（30日間・取り消し可）</div><div id="payhistory"></div></div>
   <div class="card"><div class="label">今月</div><div id="month"></div></div>
 </section>
 
@@ -108,6 +109,7 @@ function createState() {
     schedules: [],     // {id, cardId, accountId, dueDate|null, amount, paidAmount, txIds:[]}
     payments: [],      // {id, date, scheduleId, accountId, amount}
     initialLiabilities: [], // {id, cardId?, kind, amount, accountId, dueDate|null}
+    archivedPayments: { byAccount: {}, byCard: {}, other: 0 }, // 30日経過で履歴を捨てた支払いの累計（残高への影響は保持）
   };
 }
 
@@ -207,13 +209,44 @@ function refund(s, { date, category, amount, destAccountId = null, cardId = null
 }
 
 // 実際の支払い記録（C2・項目68）: 銀行残高と負債を同時に減らす。支出は増やさない
-function recordPayment(s, { date, scheduleId, amount }) {
+function recordPayment(s, { date, scheduleId, amount, recordedAt = new Date().toISOString() }) {
   const sc = s.schedules.find(x => x.id === scheduleId);
   if (!sc) throw new Error('schedule not found');
-  const p = { id: uid('p'), date, scheduleId, accountId: sc.accountId, amount };
+  const p = { id: uid('p'), date, scheduleId, accountId: sc.accountId, amount, recordedAt };
   s.payments.push(p);
   sc.paidAmount += amount;
   return p;
+}
+
+// 支払い記録の取り消し: 履歴が残っている間（記録から30日）だけ可能
+function undoPayment(s, paymentId) {
+  const i = s.payments.findIndex(x => x.id === paymentId);
+  if (i < 0) throw new Error('この支払い記録は取り消せない（履歴の保持期間を過ぎている）');
+  const [p] = s.payments.splice(i, 1);
+  const sc = s.schedules.find(x => x.id === p.scheduleId);
+  if (sc) sc.paidAmount -= p.amount;
+  return p;
+}
+
+// 記録から30日を過ぎた支払い履歴を捨てる。残高・未払いへの影響は累計として保持する
+function prunePayments(s, now = new Date()) {
+  if (!s.archivedPayments) s.archivedPayments = { byAccount: {}, byCard: {}, other: 0 };
+  const limit = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+  const keep = [];
+  let pruned = 0;
+  for (const p of s.payments) {
+    const at = p.recordedAt ? Date.parse(p.recordedAt) : NaN;
+    if (!Number.isNaN(at) && at < limit) {
+      const a = s.archivedPayments;
+      a.byAccount[p.accountId] = (a.byAccount[p.accountId] || 0) + p.amount;
+      const sc = s.schedules.find(x => x.id === p.scheduleId);
+      if (sc && sc.cardId) a.byCard[sc.cardId] = (a.byCard[sc.cardId] || 0) + p.amount;
+      else a.other += p.amount;
+      pruned++;
+    } else keep.push(p);
+  }
+  s.payments = keep;
+  return pruned;
 }
 
 // 取消（項目75）: 集計・残高・支払予定から除外
@@ -305,6 +338,7 @@ function accountBalance(s, accountId) {
     }
   }
   for (const p of s.payments) if (p.accountId === accountId) bal -= p.amount;
+  bal -= s.archivedPayments?.byAccount?.[accountId] || 0;
   return bal;
 }
 
@@ -321,6 +355,7 @@ function cardPayable(s, cardId) {
     const sc = s.schedules.find(x => x.id === p.scheduleId);
     if (sc && sc.cardId === cardId) v -= p.amount;
   }
+  v -= s.archivedPayments?.byCard?.[cardId] || 0;
   return v;
 }
 
@@ -331,6 +366,7 @@ function otherLiabilities(s) {
     const sc = s.schedules.find(x => x.id === p.scheduleId);
     if (sc && !sc.cardId) v -= p.amount;
   }
+  v -= s.archivedPayments?.other || 0;
   return v;
 }
 
@@ -374,7 +410,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -479,6 +515,7 @@ $('f-save').onclick=()=>{
 };
 
 function render(){
+  if(L.prunePayments(s)>0) save();
   $('networth').textContent=yen(L.netWorth(s));
   $('balances').innerHTML=Object.values(s.accounts).map(a=>{
     const u=L.usableBalance(s,a.id,today());
@@ -499,6 +536,19 @@ function render(){
     const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
     if(!confirm(`${name} ${yen(amount)} の引き落としが完了しましたか？`)) return;
     L.recordPayment(s,{date:today(),scheduleId:sc.id,amount}); save(); render();
+  });
+  const hist=[...s.payments].sort((a,b)=>(b.recordedAt||b.date).localeCompare(a.recordedAt||a.date));
+  $('payhistory').innerHTML=hist.length?hist.map(p=>{
+    const sc=s.schedules.find(x=>x.id===p.scheduleId);
+    const name=sc&&sc.cardId?s.cards[sc.cardId].name:'支払い';
+    return `<div class="row"><span>${name} <small>${p.date}</small></span><span><b>${yen(p.amount)}</b> <a href="#" data-undo-pay="${p.id}">取り消す</a></span></div>`;
+  }).join(''):'<small>なし</small>';
+  document.querySelectorAll('[data-undo-pay]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    const p=s.payments.find(x=>x.id===a.dataset.undoPay);
+    if(!confirm(`この支払い記録（${yen(p.amount)}）を取り消しますか？未払いに戻ります。`)) return;
+    try{ L.undoPayment(s,p.id); }catch(err){ alert(err.message); return; }
+    save(); render();
   });
   const m=L.monthlySummary(s,today().slice(0,7));
   $('month').innerHTML=
