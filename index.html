@@ -130,7 +130,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
       <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」</li>
       <li>返金は収入の種類「その他」で記録する</li>
-      <li>給与の振込元を分けたい場合は、設定の「給与振込元」で追加すると、給与の入力時に選べて集計も分かれる</li>
+      <li>給与の振込元を複数設定する場合は、設定の「給与振込元」に名称を登録すると、給与の入力時に選べて集計も分かれる。設定しない場合は｢給与｣ひとつで勘定する</li>
       <li>支払い記録済みのカード支出は、金額と支払い方法を編集できない。取消して入れ直す</li>
       <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。設定の「振替を記録」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
@@ -163,7 +163,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <button class="sub" id="emoney-add">追加する</button>
   </div>
   <div class="card"><div class="label">給与振込元</div>
-    <p style="font-size:13px;line-height:1.6"><small>バイト先など、給与の振込元を分けて記録・集計したい場合に追加する。設定しなければ「給与」ひとまとめ。</small></p>
+    <p style="font-size:13px;line-height:1.6"><small>給与の振込元を複数設定する場合、ここに名称を登録できる。設定しない場合、｢給与｣ひとつで勘定する。</small></p>
     <div id="salary-list"></div>
     <label>名前を入れて追加</label>
     <input id="salary-name" placeholder="例: 企業1、副業">
@@ -217,7 +217,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v31</small></p>
+  <p style="text-align:center"><small>バージョン v32</small></p>
 </section>
 </main>
 <div id="toast"></div>
