@@ -378,6 +378,21 @@ function cancelTx(s, txId) {
   return t;
 }
 
+// 支払予定の削除: 含まれる購入記録も取消にし、未払いごと消す。初期未払いは初期負債も消す
+function deleteSchedule(s, scheduleId) {
+  const i = s.schedules.findIndex(x => x.id === scheduleId);
+  if (i < 0) throw new Error('schedule not found');
+  const sc = s.schedules[i];
+  if (sc.paidAmount > 0) throw new Error('支払い記録済みのため削除できない。先に支払い履歴から取り消して');
+  for (const txId of [...sc.txIds]) {
+    const t = s.transactions.find(x => x.id === txId);
+    if (t && !t.cancelled) cancelTx(s, txId);
+  }
+  if (sc.initialId) s.initialLiabilities = s.initialLiabilities.filter(l => l.id !== sc.initialId);
+  s.schedules.splice(s.schedules.findIndex(x => x.id === scheduleId), 1);
+  return sc;
+}
+
 // 編集: 費目・日付・メモは常に可。金額・支払い方法の変更は未払いの支払予定へ反映する。
 // 支払い記録済みの取引と返金は、金額・方法を変えると支払予定とずれるため費目等のみ。
 function editTx(s, txId, patch) {
@@ -537,7 +552,7 @@ function monthlySummary(s, ym) {
   return { byCategory, expense, income: incomeTotal, investOut, investIn };
 }
 
-const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules};
+const L={createState,addAccount,addCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,refund,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,adjustDifference,importBankTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,estimateDueDate,isBusinessDay,nextBusinessDay,adjustScheduleDates,mergeSchedules};
 const KEY='kakeibo-v1';
 const CATEGORIES=['食費','日用品','交通費','住居','光熱・通信','医療','衣服','交際・娯楽','教育','特別費','手数料','その他','誤差脱漏'];
 const INCOME_CATS=['給与','その他収入','誤差脱漏'];
@@ -654,7 +669,7 @@ function render(){
   $('schedules').innerHTML=open.length?open.map(x=>{
     const name=x.cardId?s.cards[x.cardId].name:'その他';
     const over=x.dueDate&&x.dueDate<today();
-    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a></span></div>`;
+    return `<div class="row"><span>${name}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
   }).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
@@ -663,6 +678,14 @@ function render(){
     const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
     if(!confirm(`${name} ${yen(amount)} の引き落としが完了しましたか？`)) return;
     L.recordPayment(s,{date:today(),scheduleId:sc.id,amount}); save(); render();
+  });
+  document.querySelectorAll('[data-del-sched]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    const sc=s.schedules.find(x=>x.id===a.dataset.delSched);
+    const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
+    if(!confirm(`${name} ${yen(sc.amount-sc.paidAmount)} は未払いですが、削除しますか？\nこの支払予定に含まれる購入記録も取消になります。`)) return;
+    try{ L.deleteSchedule(s,sc.id); }catch(err){ alert(err.message); return; }
+    save(); render();
   });
   const hist=[...s.payments].sort((a,b)=>(b.recordedAt||b.date).localeCompare(a.recordedAt||a.date));
   $('payhistory').innerHTML=hist.length?hist.map(p=>{
