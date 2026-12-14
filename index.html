@@ -73,13 +73,16 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .sub-detail{border-top:1px solid var(--border);padding:10px 0}
 .settings-menu button{display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--text);border:1px solid var(--border);text-align:left}
 .settings-menu button span:last-child{color:var(--muted)}
-.settings-back{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
+.breadcrumb{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:15px}
+.breadcrumb button{width:auto;margin:0;padding:6px 2px;background:none;color:var(--accent);font-size:15px;font-weight:600}
+.breadcrumb .sep{color:var(--muted)}
+.breadcrumb .current{color:var(--text);font-weight:600}
 .day-head{display:flex;justify-content:space-between;background:var(--border);border-radius:6px;padding:5px 8px;margin:14px 0 2px;font-size:13px;font-weight:600;scroll-margin-top:calc(76px + var(--safe-top))}
 @media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v40</span></h1></header>
+<header><h1>家計簿<span class="version">v41</span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -127,8 +130,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   <button data-settings-page="help"><span>使い方</span><span>›</span></button>
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
-  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
-  <div class="card" style="padding-bottom:4px"><div class="label">支払い手段・カード登録</div></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い手段・カード登録</span></div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
     <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
     <div id="emoney-list"></div>
@@ -160,8 +162,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
 </div>
 <div class="settings-page" id="settings-page-subscriptions" style="display:none">
-  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
-  <div class="card" style="padding-bottom:4px"><div class="label">サブスク登録</div></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">サブスク登録</span></div>
   <div class="card"><div class="label">サブスク</div>
     <p style="font-size:13px;line-height:1.6"><small>毎月・毎年の定期支出を登録する。未来分は向こう12か月分が「予定」として生成され、請求日が来るまで残高・未払い・集計に入らない。過去分は確認して選んだ分だけ追加される。</small></p>
     <div id="sub-outlook"></div>
@@ -178,8 +179,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
 </div>
 <div class="settings-page" id="settings-page-initial" style="display:none">
-  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
-  <div class="card" style="padding-bottom:4px"><div class="label">初期残高・既存負債</div></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">初期残高・既存負債</span></div>
   <div class="card"><div class="label">初期残高・既存負債</div>
     <label>開始日（この日時点の残高を下に入れる）</label>
     <input type="date" id="opening-date">
@@ -193,8 +193,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
 </div>
 <div class="settings-page" id="settings-page-sync" style="display:none">
-  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
-  <div class="card" style="padding-bottom:4px"><div class="label">クラウド同期・バックアップ</div></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">クラウド同期・バックアップ</span></div>
   <div class="card"><div class="label">クラウド同期</div>
     <div id="sync-status"><small>未設定</small></div>
     <div id="sync-guide" style="font-size:14px;line-height:1.7;padding-top:8px"></div>
@@ -223,8 +222,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
 </div>
 <div class="settings-page" id="settings-page-help" style="display:none">
-  <button class="sub settings-back" data-settings-back="1">‹ 設定画面へ戻る</button>
-  <div class="card" style="padding-bottom:4px"><div class="label">使い方</div></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">使い方</span></div>
   <div class="card"><div class="label">使い方</div>
     <details><summary>ホーム画面に追加する</summary>
       <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
