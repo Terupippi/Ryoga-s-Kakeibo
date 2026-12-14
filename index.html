@@ -157,7 +157,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
   </div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
-    <p style="font-size:13px;line-height:1.6"><small>チャージしても支出にせず、使った時点で支出にするもの（交通系ICとは逆）。使うものを追加して。</small></p>
+    <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
     <div id="emoney-list"></div>
     <div id="emoney-presets"></div>
     <label>名前を入れて追加</label>
@@ -223,7 +223,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
   </div>
-  <p style="text-align:center"><small>バージョン v33</small></p>
+  <p style="text-align:center"><small>バージョン v34</small></p>
 </section>
 </main>
 <div id="toast"></div>
@@ -1114,7 +1114,7 @@ function render(){
   });
   const salarySources=L.salarySources(s);
   $('salary-list').innerHTML=salarySources.length?salarySources.map(x=>
-    `<div class="row"><span>${esc(x.name)}</span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'<small>なし（給与はひとまとめ）</small>';
+    `<div class="row"><span>${esc(x.name)}</span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'';
   document.querySelectorAll('[data-del-salary]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delSalary;
