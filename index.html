@@ -159,6 +159,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <div id="import-list"></div>
     <button class="sub" id="import-apply" style="display:none">選択した明細を取り込む</button>
     <button class="sub" id="wipe" style="color:#ff453a;border-color:#ff453a">この端末のデータを消去する</button>
+    <p id="wipe-note" style="font-size:13px;line-height:1.6;color:#ff453a"></p>
     <label>バックアップから復旧</label><input type="file" id="restore" accept=".json">
     <label>書き出し内容（ダウンロードできない場合はここからコピー）</label>
     <textarea id="export-text" rows="6" readonly placeholder="書き出しボタンを押すとここにも表示される"></textarea>
@@ -878,9 +879,16 @@ function addEmoney(name){
   L.addAccount(s,{id,name,kind:'emoney',initial:0});
   save(); fillForm(); render();
 }
+let wipeArmed=false, wipeTimer=null;
 $('wipe').onclick=()=>{
-  if(!confirm('この端末の家計簿データと同期の接続を消去する？\nクラウド側のデータと他の端末は消えない。同期を再開するには、別の端末からコードを出すか、最初から同期を始める。'))return;
-  if(!confirm('本当に消去する？ 元に戻せない。'))return;
+  if(!wipeArmed){
+    wipeArmed=true;
+    $('wipe').textContent='本当に消去する（もう一度押す）';
+    $('wipe-note').textContent='この端末のデータと同期の接続を消す。クラウド側と他の端末は消えない。やめる場合は10秒待つか、別のタブを開く。';
+    wipeTimer=setTimeout(()=>{wipeArmed=false;$('wipe').textContent='この端末のデータを消去する';$('wipe-note').textContent='';},10000);
+    return;
+  }
+  clearTimeout(wipeTimer);
   localStorage.removeItem('kakeibo-v1');
   localStorage.removeItem('kakeibo-sync-v1');
   location.reload();
