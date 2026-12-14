@@ -495,7 +495,10 @@ function render(){
   document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
     const sc=s.schedules.find(x=>x.id===a.dataset.pay);
-    L.recordPayment(s,{date:today(),scheduleId:sc.id,amount:sc.amount-sc.paidAmount}); save(); render();
+    const amount=sc.amount-sc.paidAmount;
+    const name=sc.cardId?s.cards[sc.cardId].name:'支払い';
+    if(!confirm(`${name} ${yen(amount)} の引き落としが完了しましたか？`)) return;
+    L.recordPayment(s,{date:today(),scheduleId:sc.id,amount}); save(); render();
   });
   const m=L.monthlySummary(s,today().slice(0,7));
   $('month').innerHTML=
