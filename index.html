@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v52</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v53</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -155,19 +155,15 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <input id="salary-name" placeholder="例: 企業1、副業">
     <button class="sub" id="salary-add">追加する</button>
   </div>
-  <div class="card"><div class="label">カード登録</div>
-    <p style="font-size:13px;line-height:1.6"><small>名前を入れてカードを追加できる。最大20枚。記録がないカードは削除できる。引き落とし日は下の「カード引き落とし日」でカードごとに設定する。</small></p>
-    <div id="card-list"></div>
+  <div class="card"><div class="label">カード管理</div>
+    <p style="font-size:13px;line-height:1.6"><small>カードの登録・名前変更・引き落とし口座・締め日・支払日・削除をここでまとめて行う。最大20枚。記録がないカードは削除できる。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
+    <div id="card-schedule-list"></div>
     <label>名前を入れて追加</label>
     <input id="card-name" placeholder="例: ○○カード">
     <label>引き落とし口座</label>
     <select id="card-debit-account"></select>
     <button class="sub" id="card-add">追加する</button>
     <p id="card-limit" style="font-size:13px;line-height:1.6"></p>
-  </div>
-  <div class="card"><div class="label">カード引き落とし日</div>
-    <p style="font-size:13px;line-height:1.6"><small>カードごとに締め日と支払日を自由に設定できる。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
-    <div id="card-schedule-list"></div>
   </div>
 </div>
 <div class="settings-page" id="settings-page-subscriptions" style="display:none">
@@ -264,7 +260,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
       <ul><li>カードは設定の「支払い元・入金先」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
       <li>支払い方法・入金先の選択肢の並びは、設定の「支払い元・入金先」の「順番設定（出金元）」「順番設定（入金先）」で↑↓を使って別々に入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
-      <li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
+      <li>カードの登録・名前変更・引き落とし口座・締め日・支払日・削除は、設定の「支払い元・入金先」の「カード管理」でまとめて行える。締め日と支払日はカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
       <li>間違えて記録したら「支払い履歴」から30日以内なら取り消せる</li>
@@ -365,6 +361,14 @@ function renameCard(s, cardId, name) {
   if (Object.values(s.cards).some(c => c.id !== cardId && c.name === name))
     throw new Error('同じ名前のカードがすでにある');
   card.name = name;
+  return card;
+}
+function setCardDebitAccount(s, cardId, accountId) {
+  const card = s.cards[cardId];
+  if (!card) throw new Error('カードが見つからない');
+  const acc = s.accounts[accountId];
+  if (!acc || acc.kind === 'emoney') throw new Error('引き落とし口座を選んで');
+  card.debitAccountId = accountId;
   return card;
 }
 function deleteCard(s, cardId) {
@@ -1281,7 +1285,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1311,7 +1315,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 11:41'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:53'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1881,8 +1885,6 @@ function render(){
   $('opening-date').value=s.openingDate||'';
   $('init-card').innerHTML=orderedCards().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   const cardCount=Object.keys(s.cards).length;
-  $('card-list').innerHTML=orderedCards().map(c=>
-    `<div class="row"><span>${esc(c.name)} <small>未払い ${yen(L.cardPayable(s,c.id))}</small></span><span><a href="#" data-del-card="${esc(c.id)}">削除</a></span></div>`).join('');
   document.querySelectorAll('[data-del-card]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delCard;
@@ -1899,10 +1901,14 @@ function render(){
   $('card-limit').innerHTML=cardCount>=L.MAX_CARDS
     ?`<span class="warn">カードは最大${L.MAX_CARDS}枚まで。追加するには記録がないカードを削除して。</span>`
     :`<small>現在${cardCount}枚／最大${L.MAX_CARDS}枚</small>`;
+  const debitAccOpts=orderedAccounts().filter(a=>a.kind!=='emoney');
   $('card-schedule-list').innerHTML=orderedCards().map(c=>`
     <div style="border-top:1px solid var(--border);padding:10px 0">
+      <div class="row"><span><small>未払い ${yen(L.cardPayable(s,c.id))}</small></span><span><a href="#" data-del-card="${esc(c.id)}">削除</a></span></div>
       <label>カード名</label>
       <input type="text" data-card-name="${esc(c.id)}" value="${esc(c.name)}">
+      <label>引き落とし口座</label>
+      <select data-card-debit-account="${esc(c.id)}">${debitAccOpts.map(a=>`<option value="${esc(a.id)}" ${c.debitAccountId===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
       <label>締め日（1〜31、31は月末）</label>
       <input type="number" min="1" max="31" inputmode="numeric" data-card-closing="${esc(c.id)}" value="${c.closingDay??31}">
       <label>支払月</label>
@@ -1922,6 +1928,10 @@ function render(){
   document.querySelectorAll('[data-card-name]').forEach(i=>i.onchange=()=>{
     try{ L.renameCard(s,i.dataset.cardName,i.value); }catch(err){ toast(err.message); render(); return; }
     save(); fillForm(); render(); toast('カード名を変えた');
+  });
+  document.querySelectorAll('[data-card-debit-account]').forEach(i=>i.onchange=()=>{
+    try{ L.setCardDebitAccount(s,i.dataset.cardDebitAccount,i.value); }catch(err){ toast(err.message); render(); return; }
+    save(); toast('保存した。変更後に記録した分から効く');
   });
   document.querySelectorAll('[data-card-closing]').forEach(i=>i.onchange=()=>setCardDay(i.dataset.cardClosing,'closingDay',i.value));
   document.querySelectorAll('[data-card-debit]').forEach(i=>i.onchange=()=>setCardDay(i.dataset.cardDebit,'debitDay',i.value));
