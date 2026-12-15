@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v62</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v63</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -572,6 +572,24 @@ function salarySourceName(s, id) {
   if (!id) return null;
   const src = salarySources(s).find(x => x.id === id);
   return src ? src.name : null;
+}
+function renameSalarySource(s, id, name) {
+  const src = salarySources(s).find(x => x.id === id);
+  if (!src) throw new Error('給与振込元が見つからない');
+  const n = String(name || '').trim();
+  if (!n) throw new Error('名前を入れて');
+  if (salarySources(s).some(x => x.id !== id && x.name === n)) throw new Error('すでにある');
+  src.name = n;
+  return src;
+}
+function renameEmoneyAccount(s, id, name) {
+  const acc = s.accounts[id];
+  if (!acc || acc.kind !== 'emoney') throw new Error('コード決済が見つからない');
+  const n = String(name || '').trim();
+  if (!n) throw new Error('名前を入れて');
+  if (Object.values(s.accounts).some(a => a.id !== id && a.name === n)) throw new Error('すでにある');
+  acc.name = n;
+  return acc;
 }
 
 // 初期負債（項目69）: 収入・支出に含めない
@@ -1380,7 +1398,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
-const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1410,7 +1428,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:07'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 12:10'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2051,18 +2069,26 @@ function render(){
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
   const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
-    `<div class="row"><span>${esc(a.name)}</span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
+    `<div class="row"><span><input type="text" data-rename-emoney="${a.id}" value="${esc(a.name)}"></span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
+  document.querySelectorAll('[data-rename-emoney]').forEach(i=>i.onchange=()=>{
+    try{ L.renameEmoneyAccount(s,i.dataset.renameEmoney,i.value); }catch(err){ toast(err.message); render(); return; }
+    save(); fillForm(); render(); toast('名前を変えた');
+  });
   document.querySelectorAll('[data-del-emoney]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delEmoney;
     const used=s.transactions.some(x=>!x.cancelled&&(x.accountId===id||x.emoneyId===id||x.fromId===id||x.toId===id));
     if(used){toast('記録があるため削除できない。残高を0にして残して');return;}
     if(!await askConfirm(`${s.accounts[id].name} を削除する？`,'削除する'))return;
-    delete s.accounts[id]; if(Array.isArray(s.paymentOrder)) s.paymentOrder=s.paymentOrder.filter(k=>k!=='acc:'+id); save(); fillForm(); render();
+    delete s.accounts[id]; if(Array.isArray(s.paymentOrder)) s.paymentOrder=s.paymentOrder.filter(k=>k!=='acc:'+id); if(Array.isArray(s.incomeOrder)) s.incomeOrder=s.incomeOrder.filter(k=>k!=='acc:'+id); save(); fillForm(); render();
   });
   const salarySources=L.salarySources(s);
   $('salary-list').innerHTML=salarySources.length?salarySources.map(x=>
-    `<div class="row"><span>${esc(x.name)}</span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'';
+    `<div class="row"><span><input type="text" data-rename-salary="${x.id}" value="${esc(x.name)}"></span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'';
+  document.querySelectorAll('[data-rename-salary]').forEach(i=>i.onchange=()=>{
+    try{ L.renameSalarySource(s,i.dataset.renameSalary,i.value); }catch(err){ toast(err.message); render(); return; }
+    save(); fillForm(); render(); toast('名前を変えた');
+  });
   document.querySelectorAll('[data-del-salary]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const id=a.dataset.delSalary;
