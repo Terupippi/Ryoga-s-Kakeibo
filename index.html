@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v61</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v62</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -132,13 +132,9 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い元・入金先</span></div>
-  <div class="card"><div class="label">順番設定（出金元）</div>
-    <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・チャージ・振替・サブスクの選択肢に同じ順番で反映される。入金先の順番とは連動しない。</small></p>
-    <div id="method-order-list"></div>
-  </div>
-  <div class="card"><div class="label">順番設定（入金先）</div>
-    <p style="font-size:13px;line-height:1.6"><small>収入の入金先の並びを、↑↓で好きな順番に入れ替えられる。出金元の順番とは連動しない。</small></p>
-    <div id="income-order-list"></div>
+  <div class="card"><div class="label">順番設定</div>
+    <button type="button" class="sub" data-order-page="order-out" style="display:flex;justify-content:space-between;width:100%"><span>順番設定（出金元）</span><span>›</span></button>
+    <button type="button" class="sub" data-order-page="order-in" style="display:flex;justify-content:space-between;width:100%"><span>順番設定（入金先）</span><span>›</span></button>
   </div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
     <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
@@ -170,6 +166,20 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   </div>
   <div class="card"><div class="label">カード管理</div>
     <div id="card-management"></div>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-order-out" style="display:none">
+  <div class="breadcrumb"><button type="button" data-card-back="1">支払い元・入金先</button><span class="sep">&gt;</span><span class="current">順番設定（出金元）</span></div>
+  <div class="card">
+    <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・チャージ・振替・サブスクの選択肢に同じ順番で反映される。入金先の順番とは連動しない。</small></p>
+    <div id="method-order-list"></div>
+  </div>
+</div>
+<div class="settings-page" id="settings-page-order-in" style="display:none">
+  <div class="breadcrumb"><button type="button" data-card-back="1">支払い元・入金先</button><span class="sep">&gt;</span><span class="current">順番設定（入金先）</span></div>
+  <div class="card">
+    <p style="font-size:13px;line-height:1.6"><small>収入の入金先の並びを、↑↓で好きな順番に入れ替えられる。出金元の順番とは連動しない。</small></p>
+    <div id="income-order-list"></div>
   </div>
 </div>
 <div class="settings-page" id="settings-page-card-detail" style="display:none">
@@ -1400,7 +1410,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:06'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 12:07'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1484,6 +1494,7 @@ function showSettingsPage(page){
 document.querySelectorAll('[data-settings-page]').forEach(b=>b.onclick=()=>showSettingsPage(b.dataset.settingsPage));
 document.querySelectorAll('[data-settings-back]').forEach(b=>b.onclick=()=>showSettingsPage(null));
 document.querySelectorAll('[data-card-back]').forEach(b=>b.onclick=()=>{ cardView={mode:'list',id:null}; showSettingsPage('methods'); render(); });
+document.querySelectorAll('[data-order-page]').forEach(b=>b.onclick=()=>{ render(); showSettingsPage(b.dataset.orderPage); });
 
 // 支払い方法の並びは順番設定（L.paymentMethods）が正。全ての選択肢が同じ順番を参照する（v42）
 function methodOptions(){ return L.paymentMethods(s).map(m=>[m.key,m.name]); }
