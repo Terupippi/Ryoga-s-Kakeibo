@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v48</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v49</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1221,9 +1221,19 @@ function migrateCards(s) {
   return changed;
 }
 
+// PayPay残高を入金先として使えるよう、電子マネー口座を一度だけ追加する（割り勘の受け取り用）。
+// 既に同名があれば追加しない。追加後に削除しても再追加しないようフラグを残す
+function migratePaypayBalance(s) {
+  if (s.paypayBalanceAdded) return 0;
+  s.paypayBalanceAdded = true;
+  if (Object.values(s.accounts || {}).some(a => a.name === 'PayPay')) return 1;
+  addAccount(s, { id: 'paypay', name: 'PayPay', kind: 'emoney', initial: 0 });
+  return 1;
+}
+
 // 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
 function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
-  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + mergeSchedules(s);
+  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
 const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
@@ -1241,6 +1251,7 @@ function defaults(){
   L.addAccount(st,{id:'yucho',name:'ゆうちょ銀行',kind:'bank',initial:0});
   L.addAccount(st,{id:'cash',name:'現金',kind:'cash',initial:0});
   L.addAccount(st,{id:'rpay',name:'楽天ペイ',kind:'emoney',initial:0});
+  L.addAccount(st,{id:'paypay',name:'PayPay',kind:'emoney',initial:0});
   L.addCard(st,{id:'rakuten-jcb',name:'楽天JCB',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
   L.addCard(st,{id:'paypay-visa',name:'PayPay VISA',debitAccountId:'rakuten-bank',closingDay:31,debitDay:27,debitMonthOffset:1});
   st.paymentOrder=[]; // 未設定に戻し、デフォルト順（カード→コード決済→現金→口座）で表示する
@@ -1255,7 +1266,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 01:27'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:25'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
