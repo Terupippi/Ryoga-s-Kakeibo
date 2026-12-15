@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v58</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v59</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -171,6 +171,14 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   <div class="card"><div class="label">カード管理</div>
     <div id="card-management"></div>
   </div>
+</div>
+<div class="settings-page" id="settings-page-card-detail" style="display:none">
+  <div class="breadcrumb"><button type="button" data-card-back="1">支払い元・入金先</button><span class="sep">&gt;</span><span class="current" id="card-detail-title">カード詳細設定</span></div>
+  <div class="card"><div id="card-detail-body"></div></div>
+</div>
+<div class="settings-page" id="settings-page-card-register" style="display:none">
+  <div class="breadcrumb"><button type="button" data-card-back="1">支払い元・入金先</button><span class="sep">&gt;</span><span class="current">カード登録</span></div>
+  <div class="card"><div id="card-register-body"></div></div>
 </div>
 <div class="settings-page" id="settings-page-subscriptions" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">サブスク登録</span></div>
@@ -1392,7 +1400,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:04'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 12:05'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1465,14 +1473,17 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 // 設定画面: 5項目メニュー→各画面。戻るでメニューへ
 function showSettingsPage(page){
+  if(page==='methods'||!page) cardView={mode:'list',id:null};
   $('settings-menu').style.display=page?'none':'';
   document.querySelectorAll('.settings-page').forEach(el=>{
     el.style.display=el.id==='settings-page-'+page?'':'none';
   });
   window.scrollTo(0,0);
+  if(page==='methods') renderCardManagement();
 }
 document.querySelectorAll('[data-settings-page]').forEach(b=>b.onclick=()=>showSettingsPage(b.dataset.settingsPage));
 document.querySelectorAll('[data-settings-back]').forEach(b=>b.onclick=()=>showSettingsPage(null));
+document.querySelectorAll('[data-card-back]').forEach(b=>b.onclick=()=>{ cardView={mode:'list',id:null}; showSettingsPage('methods'); render(); });
 
 // 支払い方法の並びは順番設定（L.paymentMethods）が正。全ての選択肢が同じ順番を参照する（v42）
 function methodOptions(){ return L.paymentMethods(s).map(m=>[m.key,m.name]); }
@@ -1858,8 +1869,8 @@ function renderCardManagement(){
         <option value="2" ${sel===2?'selected':''}>締め月の翌々月</option>`;
   if(cardView.mode==='detail'&&s.cards[cardView.id]){
     const c=s.cards[cardView.id];
-    el.innerHTML=`
-      <button type="button" class="sub" id="card-back">‹ カード一覧へ戻る</button>
+    $('card-detail-title').textContent=c.name;
+    $('card-detail-body').innerHTML=`
       <p style="font-size:13px;line-height:1.6"><small>未払い ${yen(L.cardPayable(s,c.id))}。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
       <label>カード名</label>
       <input type="text" id="card-detail-name" value="${esc(c.name)}">
@@ -1872,7 +1883,6 @@ function renderCardManagement(){
       <label>支払日（1〜31、31は月末）</label>
       <input type="number" min="1" max="31" inputmode="numeric" id="card-detail-debit" value="${c.debitDay??27}">
       <button class="sub" id="card-delete">このカードを削除する</button>`;
-    $('card-back').onclick=()=>{ cardView={mode:'list',id:null}; render(); };
     $('card-detail-name').onchange=e=>{
       try{ L.renameCard(s,c.id,e.target.value); }catch(err){ toast(err.message); render(); return; }
       save(); fillForm(); render(); toast('カード名を変えた');
@@ -1896,13 +1906,12 @@ function renderCardManagement(){
       if(!await askConfirm(`${c.name} を削除する？`,'削除する'))return;
       try{ L.deleteCard(s,c.id); }catch(err){ toast(err.message); return; }
       cardView={mode:'list',id:null};
-      save(); fillForm(); render(); toast('カードを削除した');
+      save(); fillForm(); showSettingsPage('methods'); render(); toast('カードを削除した');
     };
     return;
   }
   if(cardView.mode==='register'){
-    el.innerHTML=`
-      <button type="button" class="sub" id="card-back">‹ カード一覧へ戻る</button>
+    $('card-register-body').innerHTML=`
       <label>カード名</label>
       <input id="card-name" placeholder="例: ○○カード">
       <label>引き落とし口座</label>
@@ -1914,7 +1923,6 @@ function renderCardManagement(){
       <label>支払日（1〜31、31は月末）</label>
       <input type="number" min="1" max="31" inputmode="numeric" id="card-new-debit" value="27">
       <button class="sub" id="card-add">登録する</button>`;
-    $('card-back').onclick=()=>{ cardView={mode:'list',id:null}; render(); };
     $('card-add').onclick=()=>{
       const name=$('card-name').value.trim(); if(!name){toast('名前を入れて');return;}
       if(Object.values(s.cards).some(c=>c.name===name)){toast('すでにある');return;}
@@ -1926,7 +1934,7 @@ function renderCardManagement(){
           closingDay,debitDay,debitMonthOffset:parseInt($('card-new-offset').value,10)});
       }catch(e){ toast(e.message); return; }
       cardView={mode:'list',id:null};
-      save(); fillForm(); render(); toast('カードを登録した');
+      save(); fillForm(); showSettingsPage('methods'); render(); toast('カードを登録した');
     };
     return;
   }
@@ -1939,9 +1947,9 @@ function renderCardManagement(){
       ?`<p style="font-size:13px;line-height:1.6"><span class="warn">カードは最大${L.MAX_CARDS}枚まで。追加するには記録がないカードを削除して。</span></p>`
       :`<p style="font-size:13px;line-height:1.6"><small>現在${cardCount}枚／最大${L.MAX_CARDS}枚</small></p>`);
   document.querySelectorAll('[data-open-card]').forEach(b=>b.onclick=()=>{
-    cardView={mode:'detail',id:b.dataset.openCard}; render();
+    cardView={mode:'detail',id:b.dataset.openCard}; render(); showSettingsPage('card-detail');
   });
-  $('card-register').onclick=()=>{ cardView={mode:'register',id:null}; render(); };
+  $('card-register').onclick=()=>{ cardView={mode:'register',id:null}; render(); showSettingsPage('card-register'); };
 }
 function render(){
   if(L.ensureSubscriptionFuture(s,today())>0) save(); // サブスク: 請求日到来分の通常支出化＋未来分の予定補充（常に12か月先まで）
