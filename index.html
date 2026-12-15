@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v50</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v51</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -124,14 +124,14 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 
 <section id="settings">
 <div id="settings-menu" class="settings-menu">
-  <button data-settings-page="methods"><span>支払い方法</span><span>›</span></button>
+  <button data-settings-page="methods"><span>支払い元・入金先</span><span>›</span></button>
   <button data-settings-page="subscriptions"><span>サブスク登録</span><span>›</span></button>
   <button data-settings-page="initial"><span>初期残高・既存負債</span><span>›</span></button>
   <button data-settings-page="sync"><span>データ</span><span>›</span></button>
   <button data-settings-page="help"><span>使い方</span><span>›</span></button>
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
-  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い方法</span></div>
+  <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い元・入金先</span></div>
   <div class="card"><div class="label">順番設定（出金元）</div>
     <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・チャージ・振替・サブスクの選択肢に同じ順番で反映される。入金先の順番とは連動しない。</small></p>
     <div id="method-order-list"></div>
@@ -262,8 +262,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。入力タブの「振替」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
       <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
-      <ul><li>カードは設定の「支払い方法」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
-      <li>支払い方法の選択肢の並びは、設定の「支払い方法」の「順番設定」で↑↓を使って入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
+      <ul><li>カードは設定の「支払い元・入金先」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
+      <li>支払い方法・入金先の選択肢の並びは、設定の「支払い元・入金先」の「順番設定（出金元）」「順番設定（入金先）」で↑↓を使って別々に入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
       <li>締め日と支払日は、設定の「カード引き落とし日」でカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
@@ -1271,7 +1271,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1301,7 +1301,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 11:28'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:35'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
