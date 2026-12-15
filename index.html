@@ -9,9 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>家計簿</title>
+<script>try{var th=localStorage.getItem('kakeibo-theme');if(th!=='dark'&&th!=='light')th=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.theme=th;}catch(e){document.documentElement.dataset.theme='light';}</script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea;--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}}
+:root[data-theme=dark]{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}
 *{box-sizing:border-box}html,body,button,input,select,textarea,a,label,summary{touch-action:pan-x pan-y}html{background:var(--bg)}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(76px + var(--safe-bottom))}
 header{position:sticky;top:0;z-index:40;background:var(--bg);max-width:640px;margin:0 auto;padding:calc(14px + var(--safe-top)) calc(16px + var(--safe-right)) 10px calc(16px + var(--safe-left))}h1{font-size:28px;margin:0}.version{font-size:12px;font-weight:400;color:var(--muted);opacity:.65;margin-left:6px;vertical-align:middle}.update-btn{width:auto;margin:0 0 0 8px;padding:3px 8px;font-size:12px;font-weight:400;line-height:1.4;border-radius:999px;background:var(--border);color:var(--muted);vertical-align:middle}.update-btn:disabled{opacity:.6}.last-updated{font-size:11px;font-weight:400;color:var(--muted);opacity:.65;margin-left:8px;vertical-align:middle;white-space:nowrap}
 main{padding:8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));max-width:640px;margin:0 auto}
@@ -79,11 +80,19 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .breadcrumb .current{color:var(--text);font-weight:600}
 .order-btns{display:flex;gap:6px}.order-btns button{width:auto;margin:0;padding:6px 12px;font-size:15px}.order-btns button:disabled{opacity:.35}
 .day-head{display:flex;justify-content:space-between;background:var(--border);border-radius:6px;padding:5px 8px;margin:14px 0 2px;font-size:13px;font-weight:600;scroll-margin-top:calc(76px + var(--safe-top))}
-@media(prefers-color-scheme:dark){#modal-box{background:#1c1c1e}#toast{background:#f2f2f7;color:#1c1c1e}}
+:root[data-theme=dark] #modal-box{background:#1c1c1e}:root[data-theme=dark] #toast{background:#f2f2f7;color:#1c1c1e}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.theme-switch{display:flex;align-items:center;gap:6px;flex:none}
+.theme-switch .icon{font-size:16px;line-height:1;color:var(--muted)}
+.theme-switch button{width:52px;height:30px;margin:0;padding:3px;border-radius:999px;background:var(--border);position:relative;flex:none}
+.theme-switch button::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
+:root[data-theme=dark] .theme-switch button::after{left:25px}
+:root[data-theme=light] .theme-switch .icon-moon{opacity:.4}
+:root[data-theme=dark] .theme-switch .icon-sun{opacity:.4}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v65</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v66</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1428,7 +1437,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:32'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 12:33'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1494,6 +1503,15 @@ function askConfirm(msg,okLabel='OK',cancelLabel=null){
   });
 }
 
+const themeToggle=$('theme-toggle');
+const syncThemeSwitch=()=>themeToggle.setAttribute('aria-checked',document.documentElement.dataset.theme==='dark'?'true':'false');
+syncThemeSwitch();
+themeToggle.onclick=()=>{
+  const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  document.documentElement.dataset.theme=next;
+  try{ localStorage.setItem('kakeibo-theme',next); }catch{}
+  syncThemeSwitch();
+};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.t));
