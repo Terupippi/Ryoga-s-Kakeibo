@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v63</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v64</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1428,7 +1428,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:10'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 12:28'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1980,9 +1980,9 @@ function renderCardManagement(){
   });
   $('card-register').onclick=()=>{ cardView={mode:'register',id:null}; render(); showSettingsPage('card-register'); };
 }
-function render(){
-  if(L.ensureSubscriptionFuture(s,today())>0) save(); // サブスク: 請求日到来分の通常支出化＋未来分の予定補充（常に12か月先まで）
-  if(L.prunePayments(s)>0) save(); // 支払い履歴の30日破棄のみ。移行はmigrateAll（起動・復旧・同期取り込み時）
+// 共通部品: 金額の行
+function amountRow(label,amount){ return `<div class="row"><span>${esc(label)}</span><b>${yen(amount)}</b></div>`; }
+function renderHome(){
   $('networth').textContent=yen(L.netWorth(s));
   $('balances').innerHTML=L.paymentMethods(s).map(m=>{
     if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id))}</b></div>`;
@@ -2027,12 +2027,14 @@ function render(){
   });
   const m=L.monthlySummary(s,today().slice(0,7));
   $('month').innerHTML=
-    `<div class="row"><span>支出</span><b>${yen(m.expense)}</b></div>`+
-    `<div class="row"><span>収入</span><b>${yen(m.income)}</b></div>`+
+    amountRow('支出',m.expense)+
+    amountRow('収入',m.income)+
     Object.entries(m.incomeByCategory||{}).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('')+
-    `<div class="row"><span>証券口座へ</span><b>${yen(m.investOut)}</b></div>`+
-    `<div class="row"><span>証券口座から</span><b>${yen(m.investIn)}</b></div>`+
+    amountRow('証券口座へ',m.investOut)+
+    amountRow('証券口座から',m.investIn)+
     Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('');
+}
+function renderList(){
   const ym=$('list-month').value;
   const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
   renderCalendar(ym,txs);
@@ -2064,6 +2066,8 @@ function render(){
     if(!await askConfirm('この記録を取り消しますか？','取り消す','取り消さない')) return;
     L.cancelTx(s,a.dataset.cancel); save(); render();
   });
+}
+function renderSettings(){
   $('initials').innerHTML=orderedAccounts().map(a=>
     `<label>${esc(a.name)} 初期残高（開始日時点）</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
@@ -2144,6 +2148,13 @@ function render(){
     if(L.moveIncomeDestination(s,b.dataset.moveIncome,parseInt(b.dataset.moveDir,10))){ save(); fillForm(); render(); }
   });
   renderSubscriptions();
+}
+function render(){
+  if(L.ensureSubscriptionFuture(s,today())>0) save(); // サブスク: 請求日到来分の通常支出化＋未来分の予定補充（常に12か月先まで）
+  if(L.prunePayments(s)>0) save(); // 支払い履歴の30日破棄のみ。移行はmigrateAll（起動・復旧・同期取り込み時）
+  renderHome();
+  renderList();
+  renderSettings();
 }
 function addEmoney(name){
   name=(name||'').trim(); if(!name)return;
