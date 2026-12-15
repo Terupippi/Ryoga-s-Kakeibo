@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v53</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v54</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -310,7 +310,7 @@ let seq = 0;
 const uid = (p) => `${p}${++seq}`;
 
 // 費目・収入種類の正はここ1か所。UIの選択肢・移行・集計はすべてこれを参照する
-const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '証券口座へ', 'その他', '誤差脱漏'];
+const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '経費', '証券口座へ', 'その他', '誤差脱漏'];
 const INCOME_CATEGORIES = ['給与', '割り勘', 'お小遣い', '証券口座から', 'その他', '誤差脱漏'];
 
 function createState() {
@@ -1315,7 +1315,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 11:53'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:54'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
