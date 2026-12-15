@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v54</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v55</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -154,6 +154,13 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
     <label>名前を入れて追加</label>
     <input id="salary-name" placeholder="例: 企業1、副業">
     <button class="sub" id="salary-add">追加する</button>
+  </div>
+  <div class="card"><div class="label">費目（支出）</div>
+    <p style="font-size:13px;line-height:1.6"><small>支出の費目を自分で追加できる。追加した費目は「証券口座へ」の前に並ぶ。記録がある費目は削除できない。</small></p>
+    <div id="category-list"></div>
+    <label>名前を入れて追加</label>
+    <input id="category-name" placeholder="例: 日用品">
+    <button class="sub" id="category-add">追加する</button>
   </div>
   <div class="card"><div class="label">カード管理</div>
     <p style="font-size:13px;line-height:1.6"><small>カードの登録・名前変更・引き落とし口座・締め日・支払日・削除をここでまとめて行う。最大20枚。記録がないカードは削除できる。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
@@ -313,6 +320,33 @@ const uid = (p) => `${p}${++seq}`;
 const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '経費', '証券口座へ', 'その他', '誤差脱漏'];
 const INCOME_CATEGORIES = ['給与', '割り勘', 'お小遣い', '証券口座から', 'その他', '誤差脱漏'];
 
+// 自分で足した支出費目（s.originalExpenseCategories: 文字列の配列）。
+// 並びは標準費目の「証券口座へ」の前に入る
+function originalExpenseCategories(s) {
+  return Array.isArray(s.originalExpenseCategories) ? s.originalExpenseCategories : [];
+}
+function expenseCategories(s) {
+  const custom = originalExpenseCategories(s).filter(c => !EXPENSE_CATEGORIES.includes(c));
+  const i = EXPENSE_CATEGORIES.indexOf('証券口座へ');
+  return [...EXPENSE_CATEGORIES.slice(0, i), ...custom, ...EXPENSE_CATEGORIES.slice(i)];
+}
+function addExpenseCategory(s, name) {
+  name = (name || '').trim();
+  if (!name) throw new Error('費目名を入れて');
+  if (expenseCategories(s).includes(name)) throw new Error('同じ費目がすでにある');
+  if (!Array.isArray(s.originalExpenseCategories)) s.originalExpenseCategories = [];
+  s.originalExpenseCategories.push(name);
+  return name;
+}
+function deleteExpenseCategory(s, name) {
+  if (!originalExpenseCategories(s).includes(name)) return false;
+  const used = s.transactions.some(x => !x.cancelled && x.category === name)
+    || (s.subscriptions || []).some(x => x.category === name);
+  if (used) throw new Error('記録があるため削除できない');
+  s.originalExpenseCategories = s.originalExpenseCategories.filter(c => c !== name);
+  return true;
+}
+
 function createState() {
   return {
     accounts: {},      // id -> {id, name, kind: 'bank'|'cash'|'emoney', initial}
@@ -322,6 +356,7 @@ function createState() {
     payments: [],      // {id, date, scheduleId, accountId, amount}
     initialLiabilities: [], // {id, cardId?, kind, amount, accountId, dueDate|null}
     salarySources: [], // [{id, name}] 給与振込元（詳細設定で追加。空なら給与はひとまとめ）
+    originalExpenseCategories: [], // 自分で足した支出費目
     subscriptions: [], // [{id, name, amount, category, payType:'immediate'|'card', accountId, cardId, startDate, cycle, skippedDates:[]}] サブスク契約（v37・別計算はv38）
     paymentOrder: [],  // ['acc:<id>'|'card:<id>', ...] 支払い方法の表示順（v42）。空ならデフォルト順（カード→コード決済→現金→口座）
     openingDate: null, // 開始日。この日時点（前日終わり）の残高が初期残高。これより前の明細は取り込まない
@@ -1232,6 +1267,12 @@ const EXPENSE_CATEGORY_MAP = {
 function migrateCategories(s) {
   let changed = 0;
   if (!Array.isArray(s.salarySources)) { s.salarySources = []; changed++; }
+  if (!Array.isArray(s.originalExpenseCategories)) { s.originalExpenseCategories = []; changed++; }
+  else {
+    const seen = new Set();
+    const cleaned = s.originalExpenseCategories.filter(c => typeof c === 'string' && c.trim() && !EXPENSE_CATEGORIES.includes(c) && !seen.has(c) && seen.add(c));
+    if (cleaned.length !== s.originalExpenseCategories.length) { s.originalExpenseCategories = cleaned; changed++; }
+  }
   for (const t of s.transactions) {
     if (t.type === 'expense' && (t.memo === '交通系ICチャージ' || t.memo === 'Suicaチャージ')) {
       // v30: メモ判定だった交通系ICチャージを内部種別へ付け替える。
@@ -1241,7 +1282,7 @@ function migrateCategories(s) {
       if (t.category !== '交通') { t.category = '交通'; changed++; }
       if (t.memo === 'Suicaチャージ') { t.memo = '交通系ICチャージ'; changed++; }
     } else if (t.type === 'expense') {
-      if (!EXPENSE_CATEGORIES.includes(t.category)) {
+      if (!expenseCategories(s).includes(t.category)) {
         t.category = EXPENSE_CATEGORY_MAP[t.category] || 'その他'; changed++;
       }
     } else if (t.type === 'income') {
@@ -1285,7 +1326,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
-const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
+const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1315,7 +1356,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 11:54'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:55'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1424,7 +1465,7 @@ function internalType(){
 function fillForm(){
   const type=fType;
   const prevCat=$('f-cat').value;
-  const cats=type==='income'?INCOME_CATS:EXPENSE_CATS;
+  const cats=type==='income'?INCOME_CATS:L.expenseCategories(s);
   $('f-cat').innerHTML=cats.map(c=>{
     // 編集中は内部種別が変わる選択肢を選べなくする
     let dis='';
@@ -1480,7 +1521,7 @@ function fillForm(){
   $('l-method').style.display=$('f-method').style.display=isTransfer?'none':'';
   $('l-method').textContent=isCharge?'チャージ元':type==='income'?'入金先':'支払い方法';
   // サブスク登録フォーム（設定）: 即時払いかカード払いかを選び、支払い元はそれに合わせて出す
-  const subCats=EXPENSE_CATS.filter(c=>c!=='証券口座へ'&&c!=='誤差脱漏');
+  const subCats=L.expenseCategories(s).filter(c=>c!=='証券口座へ'&&c!=='誤差脱漏');
   const prevSubCat=$('sub-cat').value, prevSubMethod=$('sub-method').value;
   $('sub-cat').innerHTML=subCats.map(c=>`<option>${c}</option>`).join('');
   if(subCats.includes(prevSubCat)) $('sub-cat').value=prevSubCat;
@@ -1884,6 +1925,16 @@ function render(){
   document.querySelectorAll('[data-add-emoney]').forEach(b=>b.onclick=()=>addEmoney(b.dataset.addEmoney));
   $('opening-date').value=s.openingDate||'';
   $('init-card').innerHTML=orderedCards().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const originalCats=L.originalExpenseCategories(s);
+  $('category-list').innerHTML=originalCats.length?originalCats.map(c=>
+    `<div class="row"><span>${esc(c)}</span><span><a href="#" data-del-category="${esc(c)}">削除</a></span></div>`).join(''):'<small>追加した費目はまだない</small>';
+  document.querySelectorAll('[data-del-category]').forEach(a=>a.onclick=async e=>{
+    e.preventDefault();
+    const name=a.dataset.delCategory;
+    if(!await askConfirm(`費目「${name}」を削除する？`,'削除する'))return;
+    try{ L.deleteExpenseCategory(s,name); }catch(err){ toast(err.message); return; }
+    save(); fillForm(); render();
+  });
   const cardCount=Object.keys(s.cards).length;
   document.querySelectorAll('[data-del-card]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
@@ -1991,6 +2042,10 @@ $('salary-add').onclick=()=>{
   s.salarySources.push({id:'sal-'+Date.now().toString(36),name});
   $('salary-name').value='';
   save(); fillForm(); render();
+};
+$('category-add').onclick=()=>{
+  try{ L.addExpenseCategory(s,$('category-name').value); }catch(err){ toast(err.message); return; }
+  $('category-name').value=''; save(); fillForm(); render(); toast('費目を追加した');
 };
 $('opening-date').onchange=()=>{ s.openingDate=$('opening-date').value||null; save(); render(); };
 $('init-add').onclick=()=>{
