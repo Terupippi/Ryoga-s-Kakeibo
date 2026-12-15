@@ -83,7 +83,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v49</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
+<header><h1>家計簿<span class="version">v50</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -132,9 +132,13 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 </div>
 <div class="settings-page" id="settings-page-methods" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い方法</span></div>
-  <div class="card"><div class="label">順番設定</div>
-    <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・収入・チャージ・振替・サブスクの選択肢に同じ順番で反映される。</small></p>
+  <div class="card"><div class="label">順番設定（出金元）</div>
+    <p style="font-size:13px;line-height:1.6"><small>支払い方法の選択肢の並びを、↑↓で好きな順番に入れ替えられる。支出・チャージ・振替・サブスクの選択肢に同じ順番で反映される。入金先の順番とは連動しない。</small></p>
     <div id="method-order-list"></div>
+  </div>
+  <div class="card"><div class="label">順番設定（入金先）</div>
+    <p style="font-size:13px;line-height:1.6"><small>収入の入金先の並びを、↑↓で好きな順番に入れ替えられる。出金元の順番とは連動しない。</small></p>
+    <div id="income-order-list"></div>
   </div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
     <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
@@ -410,17 +414,48 @@ function migratePaymentOrder(s) {
 // 実在の口座ではないので accounts には入れず、残高・純資産・ホームの残高表示には出ない。
 // 収入の集計（月次・カレンダー）には通常通り入る
 const OTHER_DESTINATION_ID = 'other';
-// 収入の入金先の選択肢。並びは支払い方法の順番設定に従い、「その他」は末尾。
+// 入金先の順番は出金元（支払い方法の順番）と連動させず、incomeOrder で別に持つ。
+// デフォルトは現金→口座→電子マネー→その他（分類の中では登録順）。新規追加は末尾
+function incomeDestinationOrder(s) {
+  const accounts = Object.values(s.accounts || {});
+  const item = a => ({ key: 'acc:' + a.id, kind: 'account', id: a.id, name: a.name });
+  const byKind = kind => accounts.filter(a => a.kind === kind).map(item);
+  const bank = accounts.filter(a => a.kind !== 'emoney' && a.kind !== 'cash').map(item);
+  const other = { key: 'acc:' + OTHER_DESTINATION_ID, kind: 'other', id: OTHER_DESTINATION_ID, name: 'その他' };
+  const defaults = [...byKind('cash'), ...bank, ...byKind('emoney'), other];
+  const all = new Map(defaults.map(m => [m.key, m]));
+  const seen = new Set(), out = [];
+  for (const k of (Array.isArray(s.incomeOrder) ? s.incomeOrder : []))
+    if (all.has(k) && !seen.has(k)) { seen.add(k); out.push(all.get(k)); }
+  for (const m of defaults) if (!seen.has(m.key)) { seen.add(m.key); out.push(m); }
+  return out;
+}
+function moveIncomeDestination(s, key, dir) {
+  const keys = incomeDestinationOrder(s).map(m => m.key);
+  const i = keys.indexOf(key), j = i + dir;
+  if (i < 0 || j < 0 || j >= keys.length) return false;
+  [keys[i], keys[j]] = [keys[j], keys[i]];
+  s.incomeOrder = keys;
+  return true;
+}
+function migrateIncomeOrder(s) {
+  if (!Array.isArray(s.incomeOrder)) { s.incomeOrder = []; return 1; }
+  const valid = new Set(incomeDestinationOrder(s).map(m => m.key)), seen = new Set();
+  const cleaned = s.incomeOrder.filter(k => valid.has(k) && !seen.has(k) && seen.add(k));
+  if (cleaned.length === s.incomeOrder.length) return 0;
+  s.incomeOrder = cleaned;
+  return 1;
+}
+// 収入の入金先の選択肢。並びは入金先の順番設定に従う。
 // 給与は口座・現金・その他だけ（カード・電子マネーは選べない）。
 // 給与以外は口座・現金・電子マネー・その他（カードは従来も保存時に弾かれていたので出さない）。
 // 証券口座からは実在の口座・現金・電子マネーだけ（その他は選べない）
 function incomeDestinations(s, category) {
-  const accounts = paymentMethods(s).filter(m => m.kind === 'account');
-  const other = { key: 'acc:' + OTHER_DESTINATION_ID, kind: 'other', id: OTHER_DESTINATION_ID, name: 'その他' };
+  const all = incomeDestinationOrder(s);
   if (category === '給与')
-    return [...accounts.filter(m => s.accounts[m.id].kind !== 'emoney'), other];
-  if (category === '証券口座から') return accounts;
-  return [...accounts, other];
+    return all.filter(m => m.kind === 'other' || s.accounts[m.id].kind !== 'emoney');
+  if (category === '証券口座から') return all.filter(m => m.kind === 'account');
+  return all;
 }
 function isSalaryDestination(s, accountId) {
   if (accountId === OTHER_DESTINATION_ID) return true;
@@ -1233,7 +1268,7 @@ function migratePaypayBalance(s) {
 
 // 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
 function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
-  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
+  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
 const L={EXPENSE_CATEGORIES,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,paymentMethods,movePaymentMethod,salarySources,salarySourceName,dailyTotals,createState,addAccount,addCard,cardInUse,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook};
@@ -1266,7 +1301,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 11:25'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/15 11:28'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1883,6 +1918,12 @@ function render(){
     `<div class="row"><span>${esc(m.name)}</span><span class="order-btns"><button type="button" class="sub" data-move-method="${esc(m.key)}" data-move-dir="-1" ${i===0?'disabled':''} aria-label="上へ">↑</button><button type="button" class="sub" data-move-method="${esc(m.key)}" data-move-dir="1" ${i===methods.length-1?'disabled':''} aria-label="下へ">↓</button></span></div>`).join('');
   document.querySelectorAll('[data-move-method]').forEach(b=>b.onclick=()=>{
     if(L.movePaymentMethod(s,b.dataset.moveMethod,parseInt(b.dataset.moveDir,10))){ save(); fillForm(); render(); }
+  });
+  const incomeDests=L.incomeDestinationOrder(s);
+  $('income-order-list').innerHTML=incomeDests.map((m,i)=>
+    `<div class="row"><span>${esc(m.name)}</span><span class="order-btns"><button type="button" class="sub" data-move-income="${esc(m.key)}" data-move-dir="-1" ${i===0?'disabled':''} aria-label="上へ">↑</button><button type="button" class="sub" data-move-income="${esc(m.key)}" data-move-dir="1" ${i===incomeDests.length-1?'disabled':''} aria-label="下へ">↓</button></span></div>`).join('');
+  document.querySelectorAll('[data-move-income]').forEach(b=>b.onclick=()=>{
+    if(L.moveIncomeDestination(s,b.dataset.moveIncome,parseInt(b.dataset.moveDir,10))){ save(); fillForm(); render(); }
   });
   renderSubscriptions();
 }
