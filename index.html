@@ -19,6 +19,8 @@ main{padding:8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left)
 .card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
 .big{font-size:32px;font-weight:700}.label{color:var(--muted);font-size:13px}
 .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
+.sched-row{gap:8px;align-items:baseline}.sched-row>span{white-space:nowrap}.sched-row b{font-variant-numeric:tabular-nums}
+.sched-more{width:auto;padding:8px 14px;margin:10px 8px 0 0;font-size:14px}
 .row:last-child{border-bottom:none}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
 input,select,textarea{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-size:16px}
@@ -92,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v66</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v67</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -100,6 +102,11 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
   <div class="card"><div class="label">支払予定（未払い）</div><div id="schedules"></div></div>
   <div class="card"><div class="label">支払い履歴（30日間・取り消し可）</div><div id="payhistory"></div></div>
   <div class="card"><div class="label">今月</div><div id="month"></div></div>
+</section>
+
+<section id="schedules-all">
+  <div class="breadcrumb"><button type="button" id="sched-back">ホーム</button><span class="sep">&gt;</span><span class="current">支払予定</span></div>
+  <div class="card"><div class="label">支払予定（未払い）</div><div id="schedules-all-list"></div></div>
 </section>
 
 <section id="add">
@@ -1437,7 +1444,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/15 12:33'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 11:38'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1728,6 +1735,7 @@ $('f-save').onclick=()=>{
 
 // ---- サブスク（設定） ----
 let subDetailId=null;
+let schedExpanded=false;
 function subMethodName(sub){
   return sub.cardId?`カード払い（${s.cards[sub.cardId]?.name||'カード'}）`:`即時払い（${s.accounts[sub.accountId]?.name||''}）`;
 }
@@ -2010,11 +2018,26 @@ function renderHome(){
     return `<div class="row"><span>${esc(a.name)}${extra}</span><b>${yen(u.balance)}</b></div>`;
   }).join('');
   const open=s.schedules.filter(x=>x.amount-x.paidAmount>0).sort((a,b)=>(a.dueDate||'').localeCompare(b.dueDate||''));
-  $('schedules').innerHTML=open.length?open.map(x=>{
+  const schedRow=x=>{
     const name=x.cardId?s.cards[x.cardId].name:'その他';
     const over=x.dueDate&&x.dueDate<today();
-    return `<div class="row"><span>${esc(name)}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${x.dueDate||'日付未定'}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">支払い記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
-  }).join(''):'<small>なし</small>';
+    const due=x.dueDate?`'${x.dueDate.slice(2,4)}/${x.dueDate.slice(5,7)}/${x.dueDate.slice(8,10)}`:'日付未定';
+    return `<div class="row sched-row"><span>${esc(name)}${x.txIds.length>1?` <small>${x.txIds.length}件</small>`:''} <small class="${over?'warn':''}">${due}${over?' 期限超過':''}</small></span><span><b>${yen(x.amount-x.paidAmount)}</b> <a href="#" data-pay="${x.id}">記録</a> <a href="#" data-del-sched="${x.id}">削除</a></span></div>`;
+  };
+  const shown=open.slice(0,schedExpanded?30:12);
+  $('schedules').innerHTML=open.length?shown.map(schedRow).join('')
+    +(open.length>12?`<button type="button" class="sub sched-more" id="sched-toggle">${schedExpanded?'畳む':'もっと見る'}</button>`:'')
+    +(schedExpanded&&open.length>30?`<button type="button" class="sub sched-more" id="sched-all">全体を見る</button>`:'')
+    :'<small>なし</small>';
+  $('schedules-all-list').innerHTML=open.length?open.map(schedRow).join(''):'<small>なし</small>';
+  const schedToggle=$('sched-toggle');
+  if(schedToggle) schedToggle.onclick=()=>{ schedExpanded=!schedExpanded; render(); };
+  const schedAll=$('sched-all');
+  if(schedAll) schedAll.onclick=()=>{
+    document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==='schedules-all'));
+    window.scrollTo(0,0);
+  };
+  $('sched-back').onclick=()=>document.querySelector('[data-t="home"]').click();
   document.querySelectorAll('[data-pay]').forEach(a=>a.onclick=async e=>{
     e.preventDefault();
     const sc=s.schedules.find(x=>x.id===a.dataset.pay);
