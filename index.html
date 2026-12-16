@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v69</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v70</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -348,7 +348,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 // 残高はすべて取引・初期値から導出し、取得残高で上書きしない（項目68）
 
 let seq = 0;
-const uid = (p) => `${p}${++seq}`;
+const uid = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 8)}`; // 再起動で連番が戻っても重複しない
 
 // 費目・収入種類の正はここ1か所。UIの選択肢・移行・集計はすべてこれを参照する
 const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '経費', '証券口座へ', 'その他', '誤差脱漏'];
@@ -1411,8 +1411,43 @@ function migratePaypayBalance(s) {
 }
 
 // 全移行の単一入口。計算に入る前に必ずこれを通すこと（返金記録もここで収入「その他」へ移る）
+
+// 重複IDの振り直し（旧採番は再起動で連番が戻り、既存IDと衝突した）
+function migrateDuplicateIds(s) {
+  let changed = 0;
+  const remap = {}; // 旧ID -> 振り直した取引（参照の付け替え先判定用）
+  const seen = new Set();
+  for (const t of s.transactions || []) {
+    if (!seen.has(t.id)) { seen.add(t.id); continue; }
+    const old = t.id;
+    t.id = uid('t'); seen.add(t.id); changed++;
+    (remap[old] = remap[old] || []).push(t);
+  }
+  if (changed) {
+    for (const sc of s.schedules || []) {
+      if (!Array.isArray(sc.txIds)) continue;
+      sc.txIds = sc.txIds.map(id => {
+        const cands = remap[id];
+        if (!cands) return id;
+        // 金額が一致する取引を参照先とみなす。なければ振り直した側
+        const hit = cands.find(t => sc.txAmounts && sc.txAmounts[id] === t.amount) || cands[cands.length - 1];
+        if (sc.txAmounts && id in sc.txAmounts) { sc.txAmounts[hit.id] = sc.txAmounts[id]; delete sc.txAmounts[id]; }
+        return hit.id;
+      });
+    }
+  }
+  for (const key of ['schedules', 'payments', 'initialLiabilities', 'subscriptions']) {
+    const ids = new Set();
+    for (const x of s[key] || []) {
+      if (!ids.has(x.id)) { ids.add(x.id); continue; }
+      x.id = uid(key[0]); ids.add(x.id); changed++;
+    }
+  }
+  return changed;
+}
+
 function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
-  return migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
+  return migrateDuplicateIds(s) + migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
 }
 
 const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook,estimateDueDate};
@@ -1445,7 +1480,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 11:45'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 11:52'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
