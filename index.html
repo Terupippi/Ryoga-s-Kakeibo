@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v68</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v69</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1445,7 +1445,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 11:42'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 11:45'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2038,8 +2038,8 @@ function renderHome(){
       if(e.payment>0&&!next) next=e;
       if(e.payment>0&&e.after<0&&!short) short=e;
     }
-    const line=(label,e)=>e?`<div class="row sched-row"><span>${label} ${fmtD(e.dueDate)} ${yen(e.payment)}<small>（${esc(s.accounts[e.accountId]?.name||'')}）</small></span><span class="${e.after<0?'warn':''}"><b>${yen(Math.abs(e.after))} ${e.after<0?'不足':'余る'}</b></span></div>`:'';
-    $('outlook').innerHTML=next?line('次の支払い',next)+(short&&short!==next?line('その先',short):short?'':'<div class="row"><span>向こう12か月の支払いは足りる</span></div>'):'<small>支払予定なし</small>';
+    const line=e=>e?`<div class="row sched-row"><span>${fmtD(e.dueDate)} ${yen(e.payment)}<small>（${esc(s.accounts[e.accountId]?.name||'')}）</small></span><span class="${e.after<0?'warn':''}"><b>${yen(Math.abs(e.after))} ${e.after<0?'不足':'余る'}</b></span></div>`:'';
+    $('outlook').innerHTML=next?line(next)+(short&&short!==next?line(short):short?'':'<div class="row"><span>向こう12か月の支払いは足りる</span></div>'):'<small>支払予定なし</small>';
   }
   $('balances').innerHTML=L.paymentMethods(s).map(m=>{
     if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id))}</b></div>`;
