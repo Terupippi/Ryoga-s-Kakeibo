@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v71</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v72</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -270,6 +270,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <div class="settings-page" id="settings-page-help" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">使い方</span></div>
   <div class="card"><div class="label">使い方</div>
+    <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「支払いの見通し」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p>
     <details><summary>ホーム画面に追加する</summary>
       <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
       <p>Macでは、ブラウザのブックマークか、Chromeの「アプリとしてインストール」で使う。</p></details>
@@ -951,12 +952,13 @@ function applyImport(s, planned) {
 }
 
 // ---- 残高導出 ----
-function accountBalance(s, accountId) {
+function accountBalance(s, accountId, asOf = null) { // asOf指定時はその日時点の残高（未来日付の記録を含めない）
   const a = s.accounts[accountId];
   if (!a) return 0; // 入金先「その他」は残高を持たない受け皿（v44）
   let bal = a.initial;
   for (const t of s.transactions) {
     if (t.cancelled || t.planned) continue; // サブスク未来分（予定）は請求日まで残高に入れない（v38）
+    if (asOf && t.date > asOf) continue; // 未来日付の記録は、その日付が来るまで残高に入れない（v72）
     if ((t.type === 'expense' || t.type === 'suica_charge') && t.accountId === accountId) bal -= t.amount;
     else if (t.type === 'income' && t.accountId === accountId) bal += t.amount;
     else if (t.type === 'invest_out' && t.accountId === accountId) bal -= t.amount;
@@ -969,17 +971,18 @@ function accountBalance(s, accountId) {
       if (t.toId === accountId) bal += t.amount;
     }
   }
-  for (const p of s.payments) if (p.accountId === accountId) bal -= p.amount;
+  for (const p of s.payments) if (p.accountId === accountId && (!asOf || !p.date || p.date <= asOf)) bal -= p.amount;
   bal -= s.archivedPayments?.byAccount?.[accountId] || 0;
   return bal;
 }
 
 // カード未払い（符号付き。負の未払いを含む）
-function cardPayable(s, cardId) {
+function cardPayable(s, cardId, asOf = null) {
   let v = 0;
   for (const l of s.initialLiabilities) if (l.cardId === cardId) v += l.amount;
   for (const t of s.transactions) {
     if (t.cancelled || t.planned || t.cardId !== cardId) continue; // 予定は請求日まで未払いに入れない（v38）
+    if (asOf && t.date > asOf) continue; // 未来日付のカード利用は、その日付が来るまで未払いに入れない（v72）
     if (t.type === 'expense' || t.type === 'suica_charge' || t.type === 'emoney_charge') v += t.amount;
     else if (t.type === 'income') v -= t.amount; // カードへの返金を移行した収入「その他」
   }
@@ -1003,11 +1006,11 @@ function otherLiabilities(s) {
 }
 
 // 管理対象の純資産（投資保有分を除く。項目29・82・83）
-function netWorth(s) {
+function netWorth(s, asOf = null) {
   let assets = 0;
-  for (const id of Object.keys(s.accounts)) assets += accountBalance(s, id);
+  for (const id of Object.keys(s.accounts)) assets += accountBalance(s, id, asOf);
   let liab = otherLiabilities(s);
-  for (const id of Object.keys(s.cards)) liab += cardPayable(s, id);
+  for (const id of Object.keys(s.cards)) liab += cardPayable(s, id, asOf);
   return assets - liab;
 }
 
@@ -1015,7 +1018,7 @@ function netWorth(s) {
 // サブスクは別計算（v38）: 30日以内に請求日が来る予定分も控除する。
 // ただし支払予定として既に控除済みの分（請求日到来後のカード分など）は二重に引かない。
 function usableBalance(s, accountId, today) {
-  const bal = accountBalance(s, accountId);
+  const bal = accountBalance(s, accountId, today);
   const limit = new Date(today + 'T00:00:00Z'); limit.setUTCDate(limit.getUTCDate() + 30);
   const limitStr = limit.toISOString().slice(0, 10);
   let deduct = 0, undated = 0, overdue = 0;
@@ -1480,7 +1483,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 12:05'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 12:18'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1963,7 +1966,7 @@ function renderCardManagement(){
     const c=s.cards[cardView.id];
     $('card-detail-title').textContent=c.name;
     $('card-detail-body').innerHTML=`
-      <p style="font-size:13px;line-height:1.6"><small>未払い ${yen(L.cardPayable(s,c.id))}。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
+      <p style="font-size:13px;line-height:1.6"><small>未払い ${yen(L.cardPayable(s,c.id,today()))}。31は月末扱い。土日・祝日でも自動ではずれない。設定を変えても、すでにある支払予定は変わらず、変更後に記録した分から効く。</small></p>
       <label>カード名</label>
       <input type="text" id="card-detail-name" value="${esc(c.name)}">
       <label>引き落とし口座</label>
@@ -2046,7 +2049,7 @@ function renderCardManagement(){
 // 共通部品: 金額の行
 function amountRow(label,amount){ return `<div class="row"><span>${esc(label)}</span><b>${yen(amount)}</b></div>`; }
 function renderHome(){
-  $('networth').textContent=yen(L.netWorth(s));
+  $('networth').textContent=yen(L.netWorth(s,today()));
   // 支払いの見通し: 次の支払いと、最初に足りなくなる支払い
   {
     const horizon=new Date(); horizon.setMonth(horizon.getMonth()+12);
@@ -2069,7 +2072,7 @@ function renderHome(){
     let next=null, short=null;
     for(const e of list){
       cum[e.accountId]=(cum[e.accountId]||0)+e.amount;
-      e.after=L.accountBalance(s,e.accountId)-cum[e.accountId];
+      e.after=L.accountBalance(s,e.accountId,e.dueDate)-cum[e.accountId];
       if(e.payment>0&&!next) next=e;
       if(e.payment>0&&e.after<0&&!short) short=e;
     }
@@ -2078,12 +2081,12 @@ function renderHome(){
     let note='';
     if(short){
       const lack=-short.after;
-      const cash=Object.values(s.accounts).filter(a=>a.kind==='cash').reduce((v,a)=>v+L.accountBalance(s,a.id),0);
+      const cash=Object.values(s.accounts).filter(a=>a.kind==='cash').reduce((v,a)=>v+L.accountBalance(s,a.id,short.dueDate),0);
       let other=0;
       for(const a of Object.values(s.accounts)){
         if(a.kind!=='bank'||a.id===short.accountId) continue;
         const used=list.filter(e=>e.accountId===a.id&&e.dueDate<=short.dueDate).reduce((v,e)=>v+e.amount,0);
-        other+=Math.max(0,L.accountBalance(s,a.id)-used);
+        other+=Math.max(0,L.accountBalance(s,a.id,short.dueDate)-used);
       }
       const msg=cash>=lack?'現金を入金すれば足りる'
         :other>=lack?'他口座から移せば足りる'
@@ -2094,7 +2097,7 @@ function renderHome(){
     $('outlook').innerHTML=next?line(next)+(short&&short!==next?line(short):short?'':'<div class="row"><span>向こう12か月の支払いは足りる</span></div>')+note:'<small>支払予定なし</small>';
   }
   $('balances').innerHTML=L.paymentMethods(s).map(m=>{
-    if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id))}</b></div>`;
+    if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id,today()))}</b></div>`;
     const a=s.accounts[m.id], u=L.usableBalance(s,a.id,today());
     const extra=a.kind==='bank'?`<div class="meta"><small>実質使える残高 ${yen(u.usable)}${u.overdue?` ／ <span class="warn">期限超過 ${yen(u.overdue)}</span>`:''}</small></div>`:'';
     return `<div class="row"><span>${esc(a.name)}${extra}</span><b>${yen(u.balance)}</b></div>`;
@@ -2197,7 +2200,7 @@ function renderSettings(){
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
   const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
-    `<div class="row"><span><input type="text" data-rename-emoney="${a.id}" value="${esc(a.name)}"></span><span><b>${yen(L.accountBalance(s,a.id))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
+    `<div class="row"><span><input type="text" data-rename-emoney="${a.id}" value="${esc(a.name)}"></span><span><b>${yen(L.accountBalance(s,a.id,today()))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
   document.querySelectorAll('[data-rename-emoney]').forEach(i=>i.onchange=()=>{
     try{ L.renameEmoneyAccount(s,i.dataset.renameEmoney,i.value); }catch(err){ toast(err.message); render(); return; }
     save(); fillForm(); render(); toast('名前を変えた');
