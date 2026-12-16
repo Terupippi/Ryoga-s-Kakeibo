@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v73</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v74</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -280,7 +280,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
       <p>「何にいくら使ったか」と「いつ口座から出るか」を分けて管理する。カードで買ったら買った日に支出として記録し、引き落とし日には支出にしない。</p>
       <ul><li>交通系ICはチャージした時点で交通費。乗車時は記録しない</li>
       <li>楽天ペイ等の電子マネーは、使った時点で支出</li>
-      <li>証券口座へ・証券口座からの移動は生活費と分けて集計し、保有分は純資産に入れない</li>
+      <li>証券口座へ・証券口座からの移動は生活費の収支に入れず、保有分は純資産に入れない</li>
       <li>ホームの「実質使える残高」は、口座残高から30日以内の引き落とし予定と期限超過分を引いたもの。今使っても引き落としに困らない金額の目安</li></ul></details>
     <details><summary>最初の設定</summary>
       <p>設定画面の「初期残高・既存負債」で、まず開始日を決める。初期残高には「開始日の前日終わり」の残高を、各口座・現金・電子マネーごとに入れる。</p>
@@ -1483,7 +1483,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 12:21'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 18:07'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2157,8 +2157,6 @@ function renderHome(){
     amountRow('支出',m.expense)+
     amountRow('収入',m.income)+
     Object.entries(m.incomeByCategory||{}).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('')+
-    amountRow('証券口座へ',m.investOut)+
-    amountRow('証券口座から',m.investIn)+
     Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('');
 }
 function renderList(){
