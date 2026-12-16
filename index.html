@@ -94,11 +94,11 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v72</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v73</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
-  <div class="card"><div class="label">支払いの見通し</div><div id="outlook"></div></div>
+  <div class="card"><div class="label">引き落とし日予定額</div><div id="outlook"></div></div>
   <div class="card"><div class="label">口座・残高</div><div id="balances"></div></div>
   <div class="card"><div class="label">支払予定（未払い）</div><div id="schedules"></div></div>
   <div class="card"><div class="label">支払い履歴（30日間・取り消し可）</div><div id="payhistory"></div></div>
@@ -270,7 +270,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <div class="settings-page" id="settings-page-help" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">使い方</span></div>
   <div class="card"><div class="label">使い方</div>
-    <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「支払いの見通し」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p>
+    <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「引き落とし日予定額」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p>
     <details><summary>ホーム画面に追加する</summary>
       <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
       <p>Macでは、ブラウザのブックマークか、Chromeの「アプリとしてインストール」で使う。</p></details>
@@ -1483,7 +1483,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 12:18'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/16 12:21'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2050,7 +2050,7 @@ function renderCardManagement(){
 function amountRow(label,amount){ return `<div class="row"><span>${esc(label)}</span><b>${yen(amount)}</b></div>`; }
 function renderHome(){
   $('networth').textContent=yen(L.netWorth(s,today()));
-  // 支払いの見通し: 次の支払いと、最初に足りなくなる支払い
+  // 引き落とし日予定額: 次の支払いと、最初に足りなくなる支払い
   {
     const horizon=new Date(); horizon.setMonth(horizon.getMonth()+12);
     const horizonStr=horizon.toISOString().slice(0,10);
