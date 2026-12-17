@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v74</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v75</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1483,7 +1483,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/16 18:07'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 17:54'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1775,6 +1775,8 @@ $('f-save').onclick=()=>{
 // ---- サブスク（設定） ----
 let subDetailId=null;
 let schedExpanded=false;
+let outlookDetailOpen=false;
+let monthExpOpen=false, monthIncOpen=false;
 function subMethodName(sub){
   return sub.cardId?`カード払い（${s.cards[sub.cardId]?.name||'カード'}）`:`即時払い（${s.accounts[sub.accountId]?.name||''}）`;
 }
@@ -2082,19 +2084,33 @@ function renderHome(){
     if(short){
       const lack=-short.after;
       const cash=Object.values(s.accounts).filter(a=>a.kind==='cash').reduce((v,a)=>v+L.accountBalance(s,a.id,short.dueDate),0);
-      let other=0;
+      let other=0; const others=[];
       for(const a of Object.values(s.accounts)){
         if(a.kind!=='bank'||a.id===short.accountId) continue;
         const used=list.filter(e=>e.accountId===a.id&&e.dueDate<=short.dueDate).reduce((v,e)=>v+e.amount,0);
-        other+=Math.max(0,L.accountBalance(s,a.id,short.dueDate)-used);
+        const surplus=Math.max(0,L.accountBalance(s,a.id,short.dueDate)-used);
+        other+=surplus; others.push({name:a.name,surplus});
       }
       const msg=cash>=lack?'現金を入金すれば足りる'
         :other>=lack?'他口座から移せば足りる'
         :cash+other>=lack?'現金と他口座から移せば足りる'
         :`全部合わせても${yen(lack-cash-other)}不足`;
-      note=`<div class="row"><span><small class="warn">${msg}</small></span></div>`;
+      note=`<div class="row"><span><small class="warn">${msg}</small></span><span><a href="#" id="outlook-detail"><small>${outlookDetailOpen?'閉じる':'詳細'}</small></a></span></div>`;
+      if(outlookDetailOpen){
+        const total=cash+other, afterAll=short.after+total;
+        const drow=(label,amount)=>`<div class="row"><span><small>${label}</small></span><span><small>${amount}</small></span></div>`;
+        note+=drow('不足額',yen(lack))
+          +drow('現金（入金できる額）',yen(Math.max(0,cash)))
+          +others.map(o=>drow(`${esc(o.name)}から移せる額`,yen(o.surplus))).join('')
+          +drow('補填できる合計',yen(total))
+          +(afterAll>=0
+            ?drow(`移す額は${yen(lack)}で足りる。全部移すと引き落とし後に残る額`,yen(afterAll))
+            :drow('全部移しても引き落とし後に不足する額',yen(-afterAll)));
+      }
     }
     $('outlook').innerHTML=next?line(next)+(short&&short!==next?line(short):short?'':'<div class="row"><span>向こう12か月の支払いは足りる</span></div>')+note:'<small>支払予定なし</small>';
+    const od=$('outlook-detail');
+    if(od) od.onclick=e=>{ e.preventDefault(); outlookDetailOpen=!outlookDetailOpen; renderHome(); };
   }
   $('balances').innerHTML=L.paymentMethods(s).map(m=>{
     if(m.kind==='card') return `<div class="row"><span>${esc(m.name)} 未払い</span><b>${yen(L.cardPayable(s,m.id,today()))}</b></div>`;
@@ -2153,11 +2169,17 @@ function renderHome(){
     save(); render();
   });
   const m=L.monthlySummary(s,today().slice(0,7));
+  const signed=(v,sign)=>`${sign}${yen(v)}`;
+  const totalRow=(id,label,amount,sign,open)=>`<div class="row" id="${id}" style="cursor:pointer"><span><b>${label}</b> <small>${open?'▾':'▸'}</small></span><b style="font-size:19px">${signed(amount,sign)}</b></div>`;
+  const breakdown=(obj,sign)=>Object.entries(obj||{}).sort((a,b)=>b[1]-a[1])
+    .map(([c,v])=>`<div class="row"><span><small>　${esc(c)}</small></span><span>${signed(v,sign)}</span></div>`).join('');
   $('month').innerHTML=
-    amountRow('支出',m.expense)+
-    amountRow('収入',m.income)+
-    Object.entries(m.incomeByCategory||{}).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('')+
-    Object.entries(m.byCategory).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="row"><span><small>${esc(c)}</small></span><span>${yen(v)}</span></div>`).join('');
+    totalRow('month-exp','支出',m.expense,'-',monthExpOpen)+
+    (monthExpOpen?breakdown(m.byCategory,'-'):'')+
+    totalRow('month-inc','収入',m.income,'+',monthIncOpen)+
+    (monthIncOpen?breakdown(m.incomeByCategory,'+'):'');
+  $('month-exp').onclick=()=>{ monthExpOpen=!monthExpOpen; renderHome(); };
+  $('month-inc').onclick=()=>{ monthIncOpen=!monthIncOpen; renderHome(); };
 }
 function renderList(){
   const ym=$('list-month').value;
