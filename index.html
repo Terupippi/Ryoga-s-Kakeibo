@@ -32,7 +32,7 @@ button.sub{background:var(--border);color:var(--text)}
 .tx .meta{color:var(--muted);font-size:12px}
 .neg{color:var(--red)}.pos{color:var(--green)}.warn{color:#ff9500}
 nav{flex:none;z-index:40;background:var(--card);border-top:1px solid var(--border);display:flex;padding:0 var(--safe-right) var(--safe-bottom) var(--safe-left)}
-nav button{flex:1;background:none;color:var(--muted);margin:0;padding:12px 0;font-size:13px;border-radius:0}
+nav button{flex:1;background:none;color:var(--muted);margin:0;padding:18px 0;font-size:14px;border-radius:0}
 nav button.on{color:var(--accent)}
 section{display:none}section.on{display:block}
 small{color:var(--muted)}
@@ -60,6 +60,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .month-nav input{flex:1;min-width:0;text-align:center;padding:5px 12px;font-size:14px}
 .month-nav button{width:auto;margin:0;padding:5px 12px;font-size:14px;white-space:nowrap}
 .cal{margin-top:12px}
+.cal{border:1.1px solid #55565c;border-radius:8px;overflow:hidden;margin-top:8px}
 .cal-head,.cal-week{display:grid;grid-template-columns:repeat(7,1fr)}
 .cal-head div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
 .cal-head .sat,.cal-day.sat .d{color:#0a84ff}
@@ -99,7 +100,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v84</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v86</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -168,7 +169,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
     <button class="sub" id="emoney-add">追加する</button>
   </div>
   <div class="card"><div class="label">給与振込元</div>
-    <p style="font-size:13px;line-height:1.6"><small>給与の振込元を複数設定する場合、ここに名称を登録できる。設定しない場合、｢給与｣ひとつで勘定する。</small></p>
+    <p style="font-size:13px;line-height:1.6"><small>給与の振込元を複数設定する場合、ここに名称を登録できる。設定しない場合、「給与」ひとつで勘定する。</small></p>
     <div id="salary-list"></div>
     <label>名前を入れて追加</label>
     <input id="salary-name" placeholder="例: 企業1、副業">
@@ -290,8 +291,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
     <details><summary>このアプリの考え方</summary>
       <p>「何にいくら使ったか」と「いつ口座から出るか」を分けて管理する。カードで買ったら買った日に支出として記録し、引き落とし日には支出にしない。</p>
       <ul><li>交通系ICはチャージした時点で交通費。乗車時は記録しない</li>
-      <li>楽天ペイ等の電子マネーは、使った時点で支出</li>
-      <li>証券口座へ・証券口座からの移動は生活費の収支に入れず、保有分は純資産に入れない</li>
+      <li>楽天ペイ等の電子マネーは、チャージで残高が増え、使った時点で支出になる。残高は純資産に入る</li>
+      <li>証券口座にある残高は純資産に含まない（使える残高でない）。入金・出金はそれぞれ支出・収入として手動記録する</li>
       <li>ホームの「実質使える残高」は、口座残高から30日以内の引き落とし予定と期限超過分を引いたもの。今使っても引き落としに困らない金額の目安</li></ul></details>
     <details><summary>最初の設定</summary>
       <p>設定画面の「初期残高・既存負債」で、まず開始日を決める。初期残高には「開始日の前日終わり」の残高を、各口座・現金・電子マネーごとに入れる。</p>
@@ -302,7 +303,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
       <li>交通系ICも楽天ペイ等も「チャージ」で同じように記録する（交通系ICだけ内部でチャージ時点の交通費になる）</li>
       <li>証券口座への移動は支出の費目「証券口座へ」、証券口座からの移動は収入の種類「証券口座から」で記録する</li>
       <li>カード払いは支払い方法にカードを選ぶ。未払いと支払予定が自動で作られる</li>
-      <li>間違えたら一覧タブの「編集」で直す。やめるなら「取消」を押し、確認で「取り消す」を選ぶ。やっぱりやめる場合は「取り消さない」を押す</li>
+      <li>履歴は「編集」「取消」がボタンから可能</li>
       <li>返金は収入の種類「その他」で記録する</li>
       <li>収入の種類が「給与」のとき、入金先は口座・現金・その他だけ選べる（カード・電子マネーは選べない）。給与以外の収入は口座・現金・電子マネー・その他から選べる</li>
       <li>入金先「その他」は、口座・現金・電子マネーのどれでもない受け皿。収入の集計には入るが、残高・純資産には入らず、ホームの「口座・残高」にも表示されない</li>
@@ -310,20 +311,20 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
       <li>支払い記録済みのカード支出は、金額と支払い方法を編集できない。取消して入れ直す</li>
       <li>「振替」はお金の置き場所を移すだけで、支出にも収入にもならない。入力タブの「振替」から入れる。例：銀行から現金を下ろす、銀行から別の口座へ移す</li></ul></details>
     <details><summary>カード引き落とし</summary>
-      <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。カードはブランドで分けず、名前だけの支払い先として扱う。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「支払い記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
+      <p>ホームの「支払予定」に、カードごと・引き落とし日ごとにまとまって出る。銀行明細でカードごとに別々に引き落とされる場合も、カードごとの支払予定と金額・日付で照合する。実際に引き落とされたら「記録」を押し、確認に答える。口座残高と未払いが同時に減る。</p>
       <ul><li>カードは設定の「支払い元・入金先」で名前を入れて追加できる（最大20枚）。記録がないカードは削除できる</li>
-      <li>支払い方法・入金先の選択肢の並びは、設定の「支払い元・入金先」の「順番設定（出金元）」「順番設定（入金先）」で↑↓を使って別々に入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
+      <li>支払い方法・入金先の選択肢の並びは、設定の「支払い元・入金先」の「出金元」「入金先」で↑↓を使って別々に入れ替えられる。新しく追加したカード・電子マネーは末尾に入る</li>
       <li>カードの登録・名前変更・引き落とし口座・締め日・支払日・削除は、設定の「支払い元・入金先」の「カード管理」でまとめて行える。締め日と支払日はカードごとに自由に設定できる。初期値は月末締め・翌月27日。締め日・支払日に31を入れると月末扱いになる</li>
       <li>引き落とし日が土日・祝日でも自動ではずれない。設定した日がそのまま支払予定日になる</li>
       <li>設定を変えても、すでにある支払予定は変わらない。変更後に記録した分から新しい設定が効く</li>
       <li>間違えて記録したら「支払い履歴」から30日以内なら取り消せる</li>
       <li>支払予定の「削除」を押すと、含まれる購入記録も取消になる。支払い記録済みの分は、先に履歴から取り消す</li></ul></details>
     <details><summary>サブスク</summary>
-      <p>設定の「サブスク」で、毎月・毎年の定期支出を登録できる。契約開始日は自分で書く。支払い方法は「即時払い」（口座・現金・電子マネー）か「カード払い」かを選ぶ。基本解約はしない前提で、サブスクは通常の支出とは別に計算する。</p>
+      <p>設定の「サブスク登録」で、毎月・毎年の定期支出を登録できる。契約開始日は自分で書く。支払い方法は「即時払い」（口座・現金・電子マネー）か「カード払い」かを選ぶ。サブスクは請求日が来た時点で支出とする。請求日前の分は残高・未払い・純資産・月次集計には反映されないが、実質使える残高と引き落とし日予定額には先に反映される。したがって、請求日前に解約すれば引き落とし額の見通しからも消える。</p>
       <ul><li>未来分は向こう12か月分が「予定」として先に生成され、アプリを開くたびに不足分が補充される。予定は残高・未払い・純資産・月次集計に入らない</li>
       <li>請求日が来た分だけ通常の支出になる。即時払いは請求日に残高から引かれ、カード払いは請求日に支出＋未払いになって引き落とし日に口座から引かれる</li>
       <li>実質使える残高からは、30日以内に請求日が来るサブスク分も引かれる（支払予定と二重には引かれない）</li>
-      <li>今後12か月の総額と月あたりの固定費は、設定の「サブスク」に別枠で表示される</li>
+      <li>今後12か月の総額と月あたりの固定費は、設定の「サブスク登録」に別枠で表示される</li>
       <li>過去分は自動では追加されない。登録時に候補が一覧表示され、追加すると何が変わるかを確認して、選んだ分だけ追加できる</li>
       <li>契約の「詳細」では、生成された各月分をチェックで複数選んで一括削除できる。削除した分は再生成されない</li>
       <li>金額を変えると、まだ来ていない未来分だけ新しい金額になる。過去分はそのまま</li>
@@ -340,8 +341,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
       <p>別の端末では①を押さないこと。①は新しい同期を始めるボタン。以後は自動で同期し、オフラインで入力した分は電波がつながり次第送られる。両方の端末で同時に編集して競合したら、どちらを残すか聞かれる。</p>
       <p>同期している端末を全部失うと、クラウドのデータに再びアクセスできない。バックアップファイルも時々書き出しておくと安全。</p></details>
     <details><summary>銀行明細の取り込みとバックアップ</summary>
-      <p>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「データ」の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。新規支出は費目「その他」で入るので、一覧の「編集」で直す。</p>
-      <p><small>※銀行明細の取り込みファイルは、涼雅専用の運用です。</small></p>
+      <p><b>涼雅限定機能。</b>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「データ」の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。取り込んだ支出は費目が「その他」で入る。履歴タブの「編集」で正しい費目に直す。</p>
       <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「データ」の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「データ」の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
   </div>
 </div>
@@ -351,7 +351,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <div id="modal"><div id="modal-box"><div id="modal-msg"></div><button id="modal-ok">OK</button><button class="sub" id="modal-cancel">取り消さない</button></div></div>
 <nav>
   <button data-t="home" class="on">ホーム</button><button data-t="add">入力</button>
-  <button data-t="list">一覧</button><button data-t="settings">設定</button>
+  <button data-t="list">履歴</button><button data-t="settings">設定</button>
 </nav>
 
 <script>
@@ -1510,7 +1510,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 20:32'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 21:02'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1812,6 +1812,7 @@ let schedExpanded=false;
 let outlookDetailOpen=false;
 let monthExpOpen=false, monthIncOpen=false;
 let showCancelled=false;
+let breakdownHistoryOpen=false;
 // 費目の色: 色相環の正7角形を基に調整（食4° 交通61.4° 趣味106.9° 住居170.3° 医療221.7° 衣服273.1° 交際318.6°）
 const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居・光熱・通信':'#2CDDC0','医療':'#2C62DD','衣服・美容':'#8E2CDD','交際':'#DD2CA6'};
 function subMethodName(sub){
@@ -2149,7 +2150,7 @@ function renderHome(){
       note=`<div class="row" style="justify-content:flex-end;gap:38px"><span><small class="warn">${msg}</small></span><span><a href="#" id="outlook-detail"><small>${outlookDetailOpen?'閉じる':'詳細'}</small></a></span></div>`;
       if(outlookDetailOpen){
         const afterAll=short.after+cash+other;
-        const drow=(label,amount)=>`<div class="row"><span><small>${label}</small></span><span><small>${amount}</small></span></div>`;
+        const drow=(label,amount)=>`<div class="row" style="justify-content:flex-end;gap:16px"><span><small>${label}</small></span><span><small>${amount}</small></span></div>`;
         note+=drow('　・現金',yen(Math.max(0,cash)))
           +others.map(o=>drow(`　・${esc(o.name)}`,yen(o.surplus))).join('')
           +drow('全部移すと残高は',`${afterAll<0?'-':'+'}${yen(Math.abs(afterAll))}`);
@@ -2256,6 +2257,19 @@ function renderList(){
   if(allTxs.some(t=>t.cancelled)){
     $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
     $('toggle-cancelled').onclick=()=>{ showCancelled=!showCancelled; renderList(); };
+  }
+  $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-breakdown-history">${breakdownHistoryOpen?'内訳の履歴を閉じる':'内訳の履歴を見る'}</button>`;
+  $('toggle-breakdown-history').onclick=()=>{ breakdownHistoryOpen=!breakdownHistoryOpen; renderList(); };
+  if(breakdownHistoryOpen){
+    const months=[...new Set(s.transactions.filter(t=>!t.cancelled&&!t.planned).map(t=>t.date.slice(0,7)))].sort().reverse();
+    const rows=(obj,sign)=>Object.entries(obj||{}).sort((a,b)=>b[1]-a[1])
+      .map(([c,v])=>`<div class="row"><span><small>　${esc(c)}</small></span><span>${sign}${yen(v)}</span></div>`).join('');
+    $('txlist').innerHTML+=months.length?months.map(m=>{
+      const sum=L.monthlySummary(s,m);
+      const [yy,mm]=m.split('-').map(Number);
+      return `<div class="day-head"><span>${yy}年${mm}月</span><span>支出 -${yen(sum.expense)}　収入 +${yen(sum.income)}</span></div>`
+        +rows(sum.byCategory,'-')+rows(sum.incomeByCategory,'+');
+    }).join(''):'<small>記録なし</small>';
   }
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
