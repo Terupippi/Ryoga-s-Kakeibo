@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon.svg">
-<title>家計簿</title>
+<title>家ケィ簿</title>
 <script>try{var th=localStorage.getItem('kakeibo-theme');if(th!=='dark'&&th!=='light')th=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.theme=th;}catch(e){document.documentElement.dataset.theme='light';}</script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea;--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
@@ -51,10 +51,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .type-tabs button{flex:1;margin:0;padding:10px 0;background:none;color:var(--muted);font-size:16px;font-weight:600;border-radius:8px}
 .type-tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .type-tabs button:disabled{opacity:.45}
-#cal-toggle{width:auto;padding:8px 14px;margin:12px 0 0;font-size:14px}
-.month-nav{display:flex;gap:8px;align-items:stretch}
+#cal-toggle{width:auto;padding:5px 10px;margin:8px 0 0;font-size:13px}
+.month-nav{display:flex;gap:8px;align-items:center}
 .month-nav input{flex:1;min-width:0;text-align:center}
-.month-nav button{width:auto;margin:0;padding:8px 14px;font-size:15px;white-space:nowrap}
+.month-nav button{width:auto;margin:0;padding:5px 12px;font-size:14px;white-space:nowrap}
 .cal{margin-top:12px}
 .cal-head,.cal-week{display:grid;grid-template-columns:repeat(7,1fr)}
 .cal-head div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v78</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v79</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -132,7 +132,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </section>
 
 <section id="list">
-  <div class="card"><label>月</label>
+  <div class="card">
     <div class="month-nav"><button class="sub" id="month-prev">‹ 前月</button><input type="month" id="list-month"><button class="sub" id="month-next">翌月 ›</button></div>
     <button class="sub" id="cal-toggle">カレンダーを閉じる</button>
     <div id="calendar" class="cal"></div>
@@ -1504,7 +1504,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 19:56'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 19:58'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
