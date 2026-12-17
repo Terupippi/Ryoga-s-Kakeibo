@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v76</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v77</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -180,6 +180,11 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
     <label>名前を入れて追加</label>
     <input id="income-category-name" placeholder="例: 拾った小銭">
     <button class="sub" id="income-category-add">追加する</button>
+  </div>
+  <div class="card"><div class="label">費目の色</div>
+    <p style="font-size:13px;line-height:1.6"><small>一覧の履歴で、費目ごとのアンダーバーの色を変えられる。</small></p>
+    <div id="category-colors"></div>
+    <button class="sub" id="category-colors-reset">初期の色に戻す</button>
   </div>
   <div class="card"><div class="label">カード管理</div>
     <div id="card-management"></div>
@@ -1499,7 +1504,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 18:48'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 18:57'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1795,6 +1800,9 @@ let subDetailId=null;
 let schedExpanded=false;
 let outlookDetailOpen=false;
 let monthExpOpen=false, monthIncOpen=false;
+let showCancelled=false;
+// 費目の色: 色相環の正7角形を基に調整（食4° 交通61.4° 趣味106.9° 住居170.3° 医療221.7° 衣服273.1° 交際318.6°）
+const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居・光熱・通信':'#2CDDC0','医療':'#2C62DD','衣服・美容':'#8E2CDD','交際':'#DD2CA6'};
 function subMethodName(sub){
   return sub.cardId?`カード払い（${s.cards[sub.cardId]?.name||'カード'}）`:`即時払い（${s.accounts[sub.accountId]?.name||''}）`;
 }
@@ -2196,8 +2204,9 @@ function renderHome(){
 }
 function renderList(){
   const ym=$('list-month').value;
-  const txs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
-  renderCalendar(ym,txs);
+  const allTxs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
+  const txs=showCancelled?allTxs:allTxs.filter(t=>!t.cancelled);
+  renderCalendar(ym,allTxs);
   const daily=L.dailyTotals(txs);
   const wdays=['日','月','火','水','木','金','土'];
   let lastDate=null;
@@ -2215,8 +2224,13 @@ function renderList(){
     const salaryName=t.type==='income'&&t.category==='給与'?L.salarySourceName(s,t.salarySourceId):null;
     const name=salaryName?`給与（${salaryName}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へチャージ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
-    return head+`<div class="tx" style="${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(t.date)} ${esc(method||'')} ${t.planned?'予定（請求日まで計算に入らない）':t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
+    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(t.date)} ${esc(method||'')} ${t.planned?'予定（請求日まで計算に入らない）':t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
+  if(allTxs.some(t=>t.cancelled)){
+    $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
+    $('toggle-cancelled').onclick=()=>{ showCancelled=!showCancelled; renderList(); };
+  }
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
     startEdit(s.transactions.find(x=>x.id===a.dataset.edit));
@@ -2246,6 +2260,17 @@ function renderSettings(){
     if(!await askConfirm(`${s.accounts[id].name} を削除する？`,'削除する'))return;
     delete s.accounts[id]; if(Array.isArray(s.paymentOrder)) s.paymentOrder=s.paymentOrder.filter(k=>k!=='acc:'+id); if(Array.isArray(s.incomeOrder)) s.incomeOrder=s.incomeOrder.filter(k=>k!=='acc:'+id); save(); fillForm(); render();
   });
+  const colorCats=[...new Set([...L.expenseCategories(s),...L.incomeCategories(s)])];
+  $('category-colors').innerHTML=colorCats.map(c=>{
+    const v=s.categoryColors?.[c]||CAT_COLORS[c]||'#8B8D98';
+    return `<div class="row"><span>${esc(c)}</span><span><input type="color" data-cat-color="${esc(c)}" value="${v}" style="width:56px;height:36px;padding:0;border:none;background:none"></span></div>`;
+  }).join('');
+  document.querySelectorAll('[data-cat-color]').forEach(i=>i.onchange=()=>{
+    s.categoryColors=s.categoryColors||{};
+    s.categoryColors[i.dataset.catColor]=i.value;
+    save(); render();
+  });
+  $('category-colors-reset').onclick=()=>{ delete s.categoryColors; save(); render(); toast('初期の色に戻した'); };
   const salarySources=L.salarySources(s);
   $('salary-list').innerHTML=salarySources.length?salarySources.map(x=>
     `<div class="row"><span><input type="text" data-rename-salary="${x.id}" value="${esc(x.name)}"></span><span><a href="#" data-del-salary="${x.id}">削除</a></span></div>`).join(''):'';
