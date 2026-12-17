@@ -100,7 +100,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v89</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v90</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -141,7 +141,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <section id="list">
   <div class="card">
     <div class="month-nav"><button class="sub" id="month-prev">‹ 前月</button><input type="month" id="list-month"><button class="sub" id="month-next">翌月 ›</button></div>
-    <div class="cal-toggle-wrap"><button class="sub" id="cal-toggle">カレンダーを閉じる</button><div class="cal-toggle-guard"></div></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><div class="cal-toggle-wrap" style="margin:0"><button class="sub" id="cal-toggle">カレンダーを閉じる</button><div class="cal-toggle-guard"></div></div><select id="list-sort" style="width:auto;flex:1;padding:8px 10px;font-size:14px"><option value="new">新しい順</option><option value="old">古い順</option><option value="amount-desc">金額の大きい順</option><option value="amount-asc">金額の小さい順</option></select></div>
     <div id="calendar" class="cal"></div>
     <div id="txlist"></div></div>
 </section>
@@ -1515,7 +1515,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 21:30'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 21:33'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1818,6 +1818,7 @@ let outlookDetailOpen=false;
 let monthExpOpen=false, monthIncOpen=false;
 let showCancelled=false;
 let breakdownHistoryOpen=false;
+let listSort="new";
 // 費目の色: 色相環の正7角形を基に調整（食4° 交通61.4° 趣味106.9° 住居170.3° 医療221.7° 衣服273.1° 交際318.6°）
 const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居・光熱・通信':'#2CDDC0','医療':'#2C62DD','衣服・美容':'#8E2CDD','交際':'#DD2CA6'};
 function subMethodName(sub){
@@ -2235,16 +2236,22 @@ function renderHome(){
   $('month-inc').onclick=()=>{ monthIncOpen=!monthIncOpen; renderHome(); };
 }
 function renderList(){
+  $('list-sort').value=listSort;
+  $('list-sort').onchange=e=>{ listSort=e.target.value; renderList(); };
   const ym=$('list-month').value;
   const allTxs=s.transactions.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
-  const txs=showCancelled?allTxs:allTxs.filter(t=>!t.cancelled);
+  let txs=showCancelled?allTxs:allTxs.filter(t=>!t.cancelled);
+  if(listSort==='old') txs=[...txs].reverse();
+  else if(listSort==='amount-desc') txs=[...txs].sort((a,b)=>b.amount-a.amount);
+  else if(listSort==='amount-asc') txs=[...txs].sort((a,b)=>a.amount-b.amount);
+  const byAmount=listSort.startsWith('amount');
   renderCalendar(ym,allTxs);
   const daily=L.dailyTotals(txs);
   const wdays=['日','月','火','水','木','金','土'];
   let lastDate=null;
   $('txlist').innerHTML=txs.length?txs.map(t=>{
     let head='';
-    if(t.date!==lastDate){
+    if(!byAmount&&t.date!==lastDate){
       lastDate=t.date;
       const d=daily[t.date]||{exp:0,inc:0};
       const net=d.inc-d.exp;
@@ -2257,7 +2264,7 @@ function renderList(){
     const name=salaryName?`給与（${salaryName}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
     const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
-    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${byAmount?t.date.slice(5).replace('-','/')+' ':''}${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   if(allTxs.some(t=>t.cancelled)){
     $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
