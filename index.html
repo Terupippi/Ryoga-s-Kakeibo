@@ -27,6 +27,7 @@ input,select,textarea{width:100%;padding:12px;border:1px solid var(--border);bor
 button{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:13px;width:100%;font-size:16px;font-weight:600;margin-top:16px}
 button.sub{background:var(--border);color:var(--text)}
 .tx{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.tx>span:first-child{min-width:0}.tx>span:last-child{white-space:nowrap;margin-left:8px}
 .tx .meta{color:var(--muted);font-size:12px}
 .neg{color:var(--red)}.pos{color:var(--green)}.warn{color:#ff9500}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--card);border-top:1px solid var(--border);display:flex;padding:0 var(--safe-right) var(--safe-bottom) var(--safe-left)}
@@ -94,7 +95,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v79</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v80</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -1504,7 +1505,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 19:58'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 20:01'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2225,7 +2226,7 @@ function renderList(){
     const name=salaryName?`給与（${salaryName}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
     const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
-    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(method||'')} ${t.planned?'予定（請求日まで計算に入らない）':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   if(allTxs.some(t=>t.cancelled)){
     $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
