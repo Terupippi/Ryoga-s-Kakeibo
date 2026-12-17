@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v75</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v76</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -706,8 +706,14 @@ function purchase(s, { date, category, amount, accountId = null, cardId = null, 
   return expenseLike(s, { date, type: 'expense', category, amount, accountId, cardId, memo });
 }
 // 支出と交通系ICチャージの共通処理（カード未払い・支払予定の作り方は同じ）
+// 現金・電子マネーは照合する明細がないので最初から確定（v76）
+function initialStatus(s, accountId, cardId) {
+  if (cardId) return 'unconfirmed';
+  const kind = s.accounts[accountId]?.kind;
+  return kind === 'cash' || kind === 'emoney' ? 'confirmed' : 'unconfirmed';
+}
 function expenseLike(s, { date, type, category, amount, accountId = null, cardId = null, memo = '' }) {
-  const t = tx(s, { date, type, category, amount, accountId, cardId, memo });
+  const t = tx(s, { date, type, category, amount, accountId, cardId, memo, status: initialStatus(s, accountId, cardId) });
   if (cardId) {
     const card = s.cards[cardId];
     // 負の未払い（カードへの収入が未払いを超えた分）がある場合は次回請求と相殺し、支払予定をその分減らす
@@ -738,7 +744,7 @@ function income(s, { date, category, amount, accountId, salarySourceId = null })
     throw new Error('給与の入金先は口座・現金・その他だけ');
   if (accountId !== OTHER_DESTINATION_ID && !s.accounts[accountId])
     throw new Error('入金先が見つからない');
-  return tx(s, { date, type: 'income', category, amount, accountId, salarySourceId });
+  return tx(s, { date, type: 'income', category, amount, accountId, salarySourceId, status: initialStatus(s, accountId, null) });
 }
 
 // 振替（項目76）: 支出にも収入にも含めない
@@ -1449,8 +1455,18 @@ function migrateDuplicateIds(s) {
   return changed;
 }
 
+// 既存の現金・電子マネー記録を確定へ（v76。照合する明細がないため）
+function migrateConfirmCashEmoney(s) {
+  let changed = 0;
+  for (const t of s.transactions) {
+    if (t.status !== 'unconfirmed' || t.cardId) continue;
+    const kind = s.accounts[t.accountId]?.kind;
+    if (kind === 'cash' || kind === 'emoney') { t.status = 'confirmed'; changed++; }
+  }
+  return changed;
+}
 function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
-  return migrateDuplicateIds(s) + migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s);
+  return migrateDuplicateIds(s) + migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s) + migrateConfirmCashEmoney(s);
 }
 
 const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook,estimateDueDate};
@@ -1483,7 +1499,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 17:54'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 18:48'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1630,7 +1646,9 @@ function fillForm(){
   // 編集中のカード返金（移行分）だけは、そのカードを残して編集できるようにする
   let methodOpts=type==='income'
     ? L.incomeDestinations(s,$('f-cat').value).map(m=>[m.key,m.name])
-    : methodOptions();
+    : type==='charge'
+      ? methodOptions().filter(([v])=>!(v.startsWith('acc:')&&s.accounts[v.slice(4)]?.kind==='emoney')) // チャージ元に電子マネーは出さない（v76）
+      : methodOptions();
   if(type==='income'&&editingId){
     const orig=s.transactions.find(x=>x.id===editingId);
     if(orig&&orig.cardId&&s.cards[orig.cardId]&&!methodOpts.some(([v])=>v==='card:'+orig.cardId))
@@ -2078,7 +2096,7 @@ function renderHome(){
       if(e.payment>0&&!next) next=e;
       if(e.payment>0&&e.after<0&&!short) short=e;
     }
-    const line=e=>e?`<div class="row sched-row"><span>${fmtD(e.dueDate)} ${yen(e.payment)}<small>（${esc(s.accounts[e.accountId]?.name||'')}）</small></span><span class="${e.after<0?'warn':''}"><b>${yen(Math.abs(e.after))} ${e.after<0?'不足':'余る'}</b></span></div>`:'';
+    const line=e=>e?`<div class="row sched-row"><span><b>${fmtD(e.dueDate)}</b> <small>（${esc(s.accounts[e.accountId]?.name||'')}）</small></span><span class="${e.after<0?'warn':''}"><b>${yen(Math.abs(e.after))} ${e.after<0?'不足':'余る'}</b></span></div><div class="row"><span><small>引き落とし額 ${yen(e.payment)}</small></span></div>`:'';
     // 不足時の補填判定: 現金と他口座の余り（電子マネーは補填に使えない）
     let note='';
     if(short){
@@ -2091,21 +2109,16 @@ function renderHome(){
         const surplus=Math.max(0,L.accountBalance(s,a.id,short.dueDate)-used);
         other+=surplus; others.push({name:a.name,surplus});
       }
-      const msg=cash>=lack?'現金を入金すれば足りる'
-        :other>=lack?'他口座から移せば足りる'
-        :cash+other>=lack?'現金と他口座から移せば足りる'
-        :`全部合わせても${yen(lack-cash-other)}不足`;
-      note=`<div class="row"><span><small class="warn">${msg}</small></span><span><a href="#" id="outlook-detail"><small>${outlookDetailOpen?'閉じる':'詳細'}</small></a></span></div>`;
+      const msg=other>=lack?'他口座から入金必要'
+        :cash+other>=lack?'他口座と財布から入金必要'
+        :'全部入金しても足りない';
+      note=`<div class="row"><span><a href="#" id="outlook-detail"><small>${outlookDetailOpen?'閉じる':'詳細'}</small></a></span><span><small class="warn">${msg}</small></span></div>`;
       if(outlookDetailOpen){
-        const total=cash+other, afterAll=short.after+total;
+        const afterAll=short.after+cash+other;
         const drow=(label,amount)=>`<div class="row"><span><small>${label}</small></span><span><small>${amount}</small></span></div>`;
-        note+=drow('不足額',yen(lack))
-          +drow('現金（入金できる額）',yen(Math.max(0,cash)))
-          +others.map(o=>drow(`${esc(o.name)}から移せる額`,yen(o.surplus))).join('')
-          +drow('補填できる合計',yen(total))
-          +(afterAll>=0
-            ?drow(`移す額は${yen(lack)}で足りる。全部移すと引き落とし後に残る額`,yen(afterAll))
-            :drow('全部移しても引き落とし後に不足する額',yen(-afterAll)));
+        note+=drow('　・現金',yen(Math.max(0,cash)))
+          +others.map(o=>drow(`　・${esc(o.name)}`,yen(o.surplus))).join('')
+          +drow('全部移すと残高は',`${afterAll<0?'-':'+'}${yen(Math.abs(afterAll))}`);
       }
     }
     $('outlook').innerHTML=next?line(next)+(short&&short!==next?line(short):short?'':'<div class="row"><span>向こう12か月の支払いは足りる</span></div>')+note:'<small>支払予定なし</small>';
