@@ -53,7 +53,9 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .type-tabs button{flex:1;margin:0;padding:10px 0;background:none;color:var(--muted);font-size:16px;font-weight:600;border-radius:8px}
 .type-tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .type-tabs button:disabled{opacity:.45}
-#cal-toggle{width:auto;padding:5px 10px;margin:8px 0 0;font-size:13px}
+#cal-toggle{width:auto;padding:5px 10px;margin:0;font-size:13px}
+.cal-toggle-wrap{position:relative;width:fit-content;margin:8px auto 0}
+.cal-toggle-guard{position:absolute;left:0;right:0;top:0;height:10%;z-index:1}
 .month-nav{display:flex;gap:8px;align-items:center}
 .month-nav input{flex:1;min-width:0;text-align:center;padding:5px 12px;font-size:14px}
 .month-nav button{width:auto;margin:0;padding:5px 12px;font-size:14px;white-space:nowrap}
@@ -97,7 +99,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v82</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v83</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -127,7 +129,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
     <label id="l-salary" style="display:none">給与振込元</label><select id="f-salary" style="display:none"></select>
     <label id="l-method">支払い方法</label><select id="f-method"></select>
     <label id="l-from" style="display:none">振替元</label><select id="f-from" style="display:none"></select>
-    <div id="f-arrow" style="display:none;text-align:center;font-size:22px;line-height:1.2;color:var(--accent);margin-top:6px">↓</div>
+    <div id="f-arrow" style="visibility:hidden;text-align:center;font-size:22px;line-height:1.2;height:27px;color:var(--accent);margin-top:6px">↓</div>
     <label id="l-to" style="display:none">チャージ先</label><select id="f-to" style="display:none"></select>
     <label>メモ</label><input id="f-memo">
     <button id="f-save">記録する</button>
@@ -138,7 +140,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <section id="list">
   <div class="card">
     <div class="month-nav"><button class="sub" id="month-prev">‹ 前月</button><input type="month" id="list-month"><button class="sub" id="month-next">翌月 ›</button></div>
-    <button class="sub" id="cal-toggle">カレンダーを閉じる</button>
+    <div class="cal-toggle-wrap"><button class="sub" id="cal-toggle">カレンダーを閉じる</button><div class="cal-toggle-guard"></div></div>
     <div id="calendar" class="cal"></div>
     <div id="txlist"></div></div>
 </section>
@@ -1508,7 +1510,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 20:20'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 20:26'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1690,7 +1692,7 @@ function fillForm(){
   if(prevTo&&[...$('f-to').options].some(o=>o.value===prevTo)) $('f-to').value=prevTo;
   $('l-to').style.display=$('f-to').style.display=(isCharge||isTransfer)?'':'none';
   $('l-to').textContent=isTransfer?'振替先':'チャージ先';
-  $('f-arrow').style.display=(isCharge||isTransfer)?'':'none';
+  $('f-arrow').style.visibility=(isCharge||isTransfer)?'visible':'hidden';
   $('l-method').style.display=$('f-method').style.display=isTransfer?'none':'';
   $('l-method').textContent=isCharge?'チャージ元':type==='income'?'入金先':'支払い方法';
   // サブスク登録フォーム（設定）: 即時払いかカード払いかを選び、支払い元はそれに合わせて出す
@@ -2215,7 +2217,7 @@ function renderHome(){
   });
   const m=L.monthlySummary(s,today().slice(0,7));
   const signed=(v,sign)=>`${sign}${yen(v)}`;
-  const totalRow=(id,label,amount,sign,open)=>`<div class="row" id="${id}" style="cursor:pointer"><span><b>${label}</b> <small>${open?'▾':'▸'}</small></span><b style="font-size:19px">${signed(amount,sign)}</b></div>`;
+  const totalRow=(id,label,amount,sign,open)=>`<div class="row" id="${id}" style="cursor:pointer;padding:16px 0"><span><b>${label}</b> <small>${open?'▾':'▸'}</small></span><b style="font-size:19px">${signed(amount,sign)}</b></div>`;
   const breakdown=(obj,sign)=>Object.entries(obj||{}).sort((a,b)=>b[1]-a[1])
     .map(([c,v])=>`<div class="row"><span><small>　${esc(c)}</small></span><span>${signed(v,sign)}</span></div>`).join('');
   $('month').innerHTML=
