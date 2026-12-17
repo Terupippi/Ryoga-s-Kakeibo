@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>家ケィ簿</title>
-<script>try{var th=localStorage.getItem('kakeibo-theme');if(th!=='dark'&&th!=='light')th=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.dataset.theme=th;}catch(e){document.documentElement.dataset.theme='light';}</script>
+<script>try{localStorage.removeItem('kakeibo-theme');document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}</script>
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--accent:#007aff;--red:#ff3b30;--green:#34c759;--border:#e5e5ea;--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 :root[data-theme=dark]{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--muted:#98989f;--border:#2c2c2e}
@@ -24,6 +24,7 @@ main{padding:8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left)
 .row:last-child{border-bottom:none}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
 input,select,textarea{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-size:16px}
+input[type=date],input[type=month]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}
 button{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:13px;width:100%;font-size:16px;font-weight:600;margin-top:16px}
 button.sub{background:var(--border);color:var(--text)}
 .tx{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
@@ -48,20 +49,21 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #modal-msg{font-size:16px;line-height:1.6;white-space:pre-line;margin-bottom:16px}
 #modal-box button{margin-top:8px}
 
-.type-tabs{display:flex;gap:4px;background:var(--border);border-radius:11px;padding:4px;margin-top:4px}
+.type-tabs{display:flex;gap:4px;background:var(--border);border-radius:11px;padding:4px;margin-top:14px}
 .type-tabs button{flex:1;margin:0;padding:10px 0;background:none;color:var(--muted);font-size:16px;font-weight:600;border-radius:8px}
 .type-tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .type-tabs button:disabled{opacity:.45}
 #cal-toggle{width:auto;padding:5px 10px;margin:8px 0 0;font-size:13px}
 .month-nav{display:flex;gap:8px;align-items:center}
-.month-nav input{flex:1;min-width:0;text-align:center}
+.month-nav input{flex:1;min-width:0;text-align:center;padding:5px 12px;font-size:14px}
 .month-nav button{width:auto;margin:0;padding:5px 12px;font-size:14px;white-space:nowrap}
 .cal{margin-top:12px}
 .cal-head,.cal-week{display:grid;grid-template-columns:repeat(7,1fr)}
 .cal-head div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
 .cal-head .sat,.cal-day.sat .d{color:#0a84ff}
 .cal-head .sun,.cal-day.sun .d{color:var(--red)}
-.cal-day{min-height:54px;border-top:1px solid var(--border);padding:3px 4px;cursor:default}
+.cal-day{min-height:54px;border-top:1px solid var(--border);border-left:1px solid var(--border);padding:3px 4px;cursor:default}
+.cal-week .cal-day:first-child{border-left:none}
 .cal-day.other{opacity:.35}
 .cal-day.has{cursor:pointer}
 .cal-day.today{background:var(--border);border-radius:6px}
@@ -95,7 +97,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v80</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v81</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -113,18 +115,19 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 
 <section id="add">
   <div class="card">
+    <label>日付</label><input type="date" id="f-date">
     <div class="type-tabs" id="f-type-tabs">
       <button type="button" data-type="expense" class="on">支出</button>
       <button type="button" data-type="income">収入</button>
       <button type="button" data-type="charge">チャージ</button>
       <button type="button" data-type="transfer">振替</button>
     </div>
-    <label>日付</label><input type="date" id="f-date">
     <label>金額（円）</label><input type="number" id="f-amount" inputmode="numeric" min="1">
     <label id="l-cat">費目</label><select id="f-cat"></select>
     <label id="l-salary" style="display:none">給与振込元</label><select id="f-salary" style="display:none"></select>
     <label id="l-method">支払い方法</label><select id="f-method"></select>
     <label id="l-from" style="display:none">振替元</label><select id="f-from" style="display:none"></select>
+    <div id="f-arrow" style="display:none;text-align:center;font-size:22px;line-height:1.2;color:var(--accent);margin-top:6px">↓</div>
     <label id="l-to" style="display:none">チャージ先</label><select id="f-to" style="display:none"></select>
     <label>メモ</label><input id="f-memo">
     <button id="f-save">記録する</button>
@@ -1505,7 +1508,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 20:01'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 20:10'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1577,9 +1580,13 @@ syncThemeSwitch();
 themeToggle.onclick=()=>{
   const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
   document.documentElement.dataset.theme=next;
-  try{ localStorage.setItem('kakeibo-theme',next); }catch{}
   syncThemeSwitch();
 };
+// ダークモードはシステム準拠がデフォルト。スイッチはその場限りで、システム変更には追従する
+try{ matchMedia('(prefers-color-scheme:dark)').addEventListener('change',e=>{
+  document.documentElement.dataset.theme=e.matches?'dark':'light';
+  syncThemeSwitch();
+}); }catch{}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.t));
@@ -1683,6 +1690,7 @@ function fillForm(){
   if(prevTo&&[...$('f-to').options].some(o=>o.value===prevTo)) $('f-to').value=prevTo;
   $('l-to').style.display=$('f-to').style.display=(isCharge||isTransfer)?'':'none';
   $('l-to').textContent=isTransfer?'振替先':'チャージ先';
+  $('f-arrow').style.display=(isCharge||isTransfer)?'':'none';
   $('l-method').style.display=$('f-method').style.display=isTransfer?'none':'';
   $('l-method').textContent=isCharge?'チャージ元':type==='income'?'入金先':'支払い方法';
   // サブスク登録フォーム（設定）: 即時払いかカード払いかを選び、支払い元はそれに合わせて出す
@@ -1970,7 +1978,7 @@ function renderCalendar(ym,txs){
       if(daily[ds].inc) amts+=`<div class="amt inc">${fmt(daily[ds].inc)}</div>`;
       if(daily[ds].exp) amts+=`<div class="amt exp">${fmt(daily[ds].exp)}</div>`;
     }
-    html+=`<div class="${cls}" ${inMonth&&hasRec.has(ds)?`data-cal-day="${ds}"`:''}><div class="d">${date.getDate()}</div>${amts}</div>`;
+    html+=`<div class="${cls}" ${inMonth?`data-cal-date="${ds}"`:''} ${inMonth&&hasRec.has(ds)?`data-cal-day="${ds}"`:''}><div class="d">${date.getDate()}</div>${amts}</div>`;
     if(i%7===6) html+='</div>';
   }
   $('calendar').innerHTML=html;
@@ -1980,6 +1988,21 @@ function renderCalendar(ym,txs){
     el.classList.add('sel');
     const target=document.getElementById('day-'+calSelected);
     if(target) target.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+  let lastTap={date:null,time:0};
+  document.querySelectorAll('[data-cal-date]').forEach(el=>{
+    const goAdd=()=>{
+      if(editingId) endEdit();
+      setType('expense');
+      $('f-date').value=el.dataset.calDate;
+      document.querySelector('[data-t="add"]').click();
+    };
+    el.ondblclick=e=>{ e.preventDefault(); goAdd(); };
+    el.addEventListener('click',()=>{
+      const now=Date.now();
+      if(lastTap.date===el.dataset.calDate&&now-lastTap.time<400){ lastTap={date:null,time:0}; goAdd(); }
+      else lastTap={date:el.dataset.calDate,time:now};
+    });
   });
 }
 let cardView={mode:'list',id:null}; // list | detail | register
@@ -2245,7 +2268,7 @@ function renderList(){
 function renderSettings(){
   $('initials').innerHTML=orderedAccounts().map(a=>
     `<label>${esc(a.name)}</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
-  document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
+  document.querySelectorAll('[data-init]').forEach(i=>{ i.onfocus=()=>i.select(); i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); }; });
   const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
     `<div class="row"><span><input type="text" data-rename-emoney="${a.id}" value="${esc(a.name)}"></span><span><b>${yen(L.accountBalance(s,a.id,today()))}</b> <a href="#" data-del-emoney="${a.id}">削除</a></span></div>`).join(''):'<small>なし</small>';
