@@ -1,4 +1,4 @@
-const CACHE='kakeibo-v100';
+const CACHE='kakeibo-v101';
 const ASSETS=['.','index.html','manifest.webmanifest','icon.svg'];
 const NAV_TIMEOUT_MS=7000;
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
