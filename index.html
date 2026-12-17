@@ -94,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家計簿<span class="version">v77</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家計簿<span class="version">v78</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">¥0</div></div>
@@ -150,8 +150,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <div class="settings-page" id="settings-page-methods" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">支払い元・入金先</span></div>
   <div class="card"><div class="label">順番設定</div>
-    <button type="button" class="sub" data-order-page="order-out" style="display:flex;justify-content:space-between;width:100%"><span>順番設定（出金元）</span><span>›</span></button>
-    <button type="button" class="sub" data-order-page="order-in" style="display:flex;justify-content:space-between;width:100%"><span>順番設定（入金先）</span><span>›</span></button>
+    <button type="button" class="sub" data-order-page="order-out" style="display:flex;justify-content:space-between;width:100%"><span>出金元</span><span>›</span></button>
+    <button type="button" class="sub" data-order-page="order-in" style="display:flex;justify-content:space-between;width:100%"><span>入金先</span><span>›</span></button>
   </div>
   <div class="card"><div class="label">電子マネー・コード決済</div>
     <p style="font-size:13px;line-height:1.6"><small>チャージ時ではなく、使った時点で支出にするもの。選択肢のほか、自由に追加できる。</small></p>
@@ -231,7 +231,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </div>
 <div class="settings-page" id="settings-page-initial" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">初期残高・既存負債</span></div>
-  <div class="card"><div class="label">初期残高・既存負債</div>
+  <div class="card">
     <label>開始日（この日時点の残高を下に入れる）</label>
     <input type="date" id="opening-date">
     <p style="font-size:13px;line-height:1.6"><small>初期残高は「開始日の前日終わり」の残高。開始日以降の入出金だけを記録・取り込むので、重複しない。例：開始日11/16なら、11/15終わりの残高を入れ、11/16以降の明細を取り込む。</small></p>
@@ -274,7 +274,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </div>
 <div class="settings-page" id="settings-page-help" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">使い方</span></div>
-  <div class="card"><div class="label">使い方</div>
+  <div class="card">
     <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「引き落とし日予定額」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p>
     <details><summary>ホーム画面に追加する</summary>
       <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
@@ -1504,7 +1504,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 18:57'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 19:56'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2218,14 +2218,14 @@ function renderList(){
       const net=d.inc-d.exp;
       const [yy,mm,dd]=t.date.split('-').map(Number);
       const wd=wdays[new Date(yy,mm-1,dd).getDay()];
-      head=`<div class="day-head" id="day-${t.date}"><span>${yy}年${mm}月${dd}日(${wd})</span><span class="${net>0?'pos':net<0?'neg':''}">${net>0?'+':net<0?'−':''}${yen(Math.abs(net))}</span></div>`;
+      head=`<div class="day-head" id="day-${t.date}"><span>${dd}日(${wd})</span><span class="${net>0?'pos':net<0?'neg':''}">${net>0?'+':net<0?'−':''}${yen(Math.abs(net))}</span></div>`;
     }
     const sign=['income','invest_in'].includes(t.type)?'+':'−';
     const salaryName=t.type==='income'&&t.category==='給与'?L.salarySourceName(s,t.salarySourceId):null;
     const name=salaryName?`給与（${salaryName}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
-    const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へチャージ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
+    const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
     const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
-    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(t.date)} ${esc(method||'')} ${t.planned?'予定（請求日まで計算に入らない）':t.status==='unconfirmed'?'未確定':'確定'}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${esc(method||'')} ${t.planned?'予定（請求日まで計算に入らない）':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   if(allTxs.some(t=>t.cancelled)){
     $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
@@ -2243,7 +2243,7 @@ function renderList(){
 }
 function renderSettings(){
   $('initials').innerHTML=orderedAccounts().map(a=>
-    `<label>${esc(a.name)} 初期残高（開始日時点）</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
+    `<label>${esc(a.name)}</label><input type="number" data-init="${a.id}" value="${a.initial}" inputmode="numeric">`).join('');
   document.querySelectorAll('[data-init]').forEach(i=>i.onchange=()=>{ s.accounts[i.dataset.init].initial=parseInt(i.value,10)||0; save(); render(); });
   const emoneys=orderedAccounts().filter(a=>a.kind==='emoney');
   $('emoney-list').innerHTML=emoneys.length?emoneys.map(a=>
