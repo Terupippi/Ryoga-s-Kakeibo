@@ -100,7 +100,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<header><h1>家ケィ簿<span class="version">v87</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
+<header><h1>家ケィ簿<span class="version">v88</span><button type="button" id="update-btn" class="update-btn">アップデート</button><span id="last-updated" class="last-updated" title="最終アップデート"></span></h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -282,10 +282,10 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 <div class="settings-page" id="settings-page-help" style="display:none">
   <div class="breadcrumb"><button type="button" data-settings-back="1">設定</button><span class="sep">&gt;</span><span class="current">使い方</span></div>
   <div class="card">
-    <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「引き落とし日予定額」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p>
-    <details><summary>ホーム画面に追加する</summary>
-      <p>iPhoneでは、Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以降はアイコンからアプリとして起動できる。一度開いておけば、電波がなくても起動・入力できる。</p>
-      <p>Macでは、ブラウザのブックマークか、Chromeの「アプリとしてインストール」で使う。</p></details>
+    <details><summary>未来日付の記録</summary>
+      <p>未来の日付で記録した収入・支出は、現時点の残高・純資産には含まれない。その日付が来た時点で反映される。ホームの「引き落とし日予定額」では、引き落とし日時点の額として計算されるので、入金予定は未来日付の収入として記録しておけばよい。</p></details>
+    <details><summary>オフライン利用</summary>
+      <p>一度読み込めば、オフラインでも起動・入力が可能。クラウドバックアップを設定している場合は、オンライン復帰時にバックアップ。</p></details>
     <details><summary>アップデート</summary>
       <p>タイトル横の「アップデート」を押すと、最新版を確認して開き直す。新しい版がなければ、そのまま再読み込みする。記録したデータは消えない。オフラインでは更新を確認できないので、通信できる場所で押す。ボタンの右の小さい日時は、最終アップデートの日時。</p></details>
     <details><summary>このアプリの考え方</summary>
@@ -340,9 +340,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px}
       <li>③ 別の端末の設定の「データ」でコードを入力して「③ コードを入れてこの端末を追加」（10分以内）</li></ul>
       <p>別の端末では①を押さないこと。①は新しい同期を始めるボタン。以後は自動で同期し、オフラインで入力した分は電波がつながり次第送られる。両方の端末で同時に編集して競合したら、どちらを残すか聞かれる。</p>
       <p>同期している端末を全部失うと、クラウドのデータに再びアクセスできない。バックアップファイルも時々書き出しておくと安全。</p></details>
-    <details><summary>銀行明細の取り込みとバックアップ</summary>
-      <p><b>涼雅限定機能。</b>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「データ」の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。取り込んだ支出は費目が「その他」で入る。履歴タブの「編集」で正しい費目に直す。</p>
-      <p>データの本体はこの端末の中にあり、クラウド同期を有効にした場合だけバックアップとしてクラウドにも保存される。設定の「データ」の「全データバックアップを書き出す」で全データをファイルに保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。CSV書き出しは表計算ソフトで見る用。設定の「データ」の「この端末のデータを消去する」は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
+    <details><summary>銀行明細の取り込み</summary>
+      <p><b>涼雅限定機能。</b>毎月15日の朝、取り込みファイルがMuseとのチャットに届く。ファイルを端末に保存してから、設定の「データ」の「銀行明細を取り込む」でそのファイルを選ぶと内容が一覧表示される。確認して「選択した明細を取り込む」を押す。取り込み済みのものと開始日より前のものは自動で除かれる。取り込んだ支出は費目が「その他」で入る。履歴タブの「編集」で正しい費目に直す。</p></details>
+    <details><summary>バックアップ</summary>
+      <p>データの保管は端末本体と、任意でクラウド同期が可能。<br>
+      設定&gt;データ&gt;全データバックアップを書き出す でバックアップを保存でき、「バックアップから復旧」で読み込むと現在のデータが置き換わる。<br>
+      CSV書き出しは表計算ソフトで見る用。<br>
+      設定&gt;データ&gt;この端末のデータを消去する は、この端末のデータと同期の接続だけを消す。クラウド側と他の端末は消えない。</p></details>
   </div>
 </div>
 </section>
@@ -1510,7 +1514,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/17 21:07'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/17 21:13'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
