@@ -100,7 +100,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
 </style>
 </head>
 <body>
-<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v109</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
+<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v110</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -1520,7 +1520,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/20 03:15'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/23 08:06'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
