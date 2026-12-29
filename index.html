@@ -100,7 +100,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
 </style>
 </head>
 <body>
-<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v111</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
+<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v112</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -840,6 +840,31 @@ function cancelTx(s, txId) {
   return t;
 }
 
+// 取消済みの復活（v112・1b/2a）: 引き落とし済みでも復活を許可し、未払いは増やさない。
+// paid は txIds に含まれる schedule に支払い記録がある場合 true（cancelTx は支払い記録済み
+// schedule から取引を外さないため寄与が残っており、cancelled を戻すだけで未払いは取消前に戻る）。
+// 未払いのカード支出系は購入時と同じ負の未払い相殺付きで支払予定へ寄与を戻す。
+// カードへの収入は支払予定に寄与を持たないため、現金・口座・振替・予定と同じくフラグのみ戻す。
+function uncancelTx(s, txId) {
+  const t = s.transactions.find(x => x.id === txId);
+  if (!t) throw new Error('tx not found');
+  if (!t.cancelled) throw new Error('取消済みの記録ではない');
+  const linked = s.schedules.filter(sc => sc.txIds.includes(txId));
+  const paid = linked.some(sc => sc.paidAmount > 0);
+  t.cancelled = false;
+  if (!paid && !t.planned && t.cardId && s.cards[t.cardId]
+    && (t.type === 'expense' || t.type === 'suica_charge' || t.type === 'emoney_charge')
+    && linked.length === 0) {
+    const card = s.cards[t.cardId];
+    // 負の未払いがある場合は次回請求と相殺する（expenseLike と同じ計算。
+    // emoney_charge は購入時に相殺しないため、復活時も全額を戻す）
+    const excess = t.type === 'emoney_charge' ? 0
+      : Math.max(0, -(cardPayable(s, t.cardId) - t.amount));
+    addToSchedule(s, card, estimateDueDate(card, t.date), Math.max(0, t.amount - excess), t.id);
+  }
+  return { tx: t, paid };
+}
+
 // 支払予定の削除: 含まれる購入記録も取消にし、未払いごと消す。初期未払いは初期負債も消す
 function deleteSchedule(s, scheduleId) {
   const i = s.schedules.findIndex(x => x.id === scheduleId);
@@ -1574,7 +1599,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateDuplicateIds(s) + migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s) + migrateConfirmCashEmoney(s);
 }
 
-const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,deleteSubscriptionRevision,cancelSubscription,subscriptionOutlook,estimateDueDate};
+const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,uncancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,deleteSubscriptionRevision,cancelSubscription,subscriptionOutlook,estimateDueDate};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1604,7 +1629,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/30 00:18'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/30 08:53'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1667,6 +1692,20 @@ function askConfirm(msg,okLabel='OK',cancelLabel=null){
     const done=v=>{ $('modal').style.display='none'; resolve(v); };
     $('modal-ok').onclick=()=>done(true);
     $('modal-cancel').onclick=()=>done(false);
+  });
+}
+// OKボタン1つのお知らせポップアップ（v112、引き落とし済みの復活時など）
+function showNotice(msg){
+  return new Promise(resolve=>{
+    $('modal-msg').textContent=msg;
+    $('modal-ok').textContent='OK';
+    $('modal-cancel').style.display='none';
+    $('modal').style.display='flex';
+    $('modal-ok').onclick=()=>{
+      $('modal').style.display='none';
+      $('modal-cancel').style.display='';
+      resolve(true);
+    };
   });
 }
 
@@ -2413,7 +2452,7 @@ function renderList(){
     const name=salaryName?`給与（${salaryName}）`:({invest_out:'証券口座へ',invest_in:'証券口座から',transfer:'振替',emoney_charge:'チャージ'}[t.type]||t.category||t.type);
     const method=t.type==='emoney_charge'?`${s.accounts[t.emoneyId]?.name||''}へ`:t.cardId?s.cards[t.cardId]?.name:t.accountId===L.OTHER_DESTINATION_ID?'その他':t.accountId?s.accounts[t.accountId]?.name:'';
     const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
-    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${byAmount?t.date.slice(5).replace('-','/')+' ':''}${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
+    return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${byAmount?t.date.slice(5).replace('-','/')+' ':''}${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?`<a href="#" data-uncancel="${t.id}">復活</a>`:`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
   // innerHTML+= は既存ノードを作り直して onclick を消すため、追記は insertAdjacentHTML で行う
   if(allTxs.some(t=>t.cancelled)){
@@ -2441,6 +2480,14 @@ function renderList(){
     e.preventDefault();
     if(!await askConfirm('この記録を取り消しますか？','取り消す','取り消さない')) return;
     L.cancelTx(s,a.dataset.cancel); save(); render();
+  });
+  document.querySelectorAll('[data-uncancel]').forEach(a=>a.onclick=async e=>{
+    e.preventDefault();
+    let paid=false;
+    try{ paid=L.uncancelTx(s,a.dataset.uncancel).paid; }catch(err){ toast(err.message); return; }
+    save(); render();
+    if(paid) await showNotice('引き落とし済です');
+    else toast('復活させた');
   });
 }
 function renderSettings(){
