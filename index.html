@@ -100,7 +100,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
 </style>
 </head>
 <body>
-<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v110</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
+<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v111</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -333,7 +333,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
       <li>今後12か月の総額と月あたりの固定費は、設定の「サブスク登録」に別枠で表示される</li>
       <li>過去分は自動では追加されない。登録時に候補が一覧表示され、追加すると何が変わるかを確認して、選んだ分だけ追加できる</li>
       <li>契約の「詳細」では、生成された各月分をチェックで複数選んで一括削除できる。削除した分は再生成されない</li>
-      <li>金額を変えると、まだ来ていない未来分だけ新しい金額になる。過去分はそのまま</li>
+      <li>料金が改定されるときは、契約の「詳細」で新しい金額と改定日を登録できる。改定日以降の未来分だけ新しい金額になり、過去分・今日の請求分はそのまま。改定は複数件登録でき、金額の履歴として残る。未来の改定は履歴の「取消」で消せる。月あたりの固定費は改定日が来るまで現在の金額で表示され、契約一覧に次の改定が併記される</li>
       <li>「解除」を押すと「この契約の全データを削除しますか？」と聞かれる。「削除」は生成済みの支出も全部消し、「残す」は契約だけ消して支出は残す（残した予定は請求日が来れば通常の支出になる）。どちらでも以降の生成は止まる</li></ul></details>
     <details><summary>残高が合わないとき</summary>
       <p>アプリの残高と実際の残高が違う場合は、原因で対処が分かれる。</p>
@@ -450,7 +450,7 @@ function createState() {
     salarySources: [], // [{id, name}] 給与振込元（詳細設定で追加。空なら給与はひとまとめ）
     originalExpenseCategories: [], // オリジナル支出項目
     originalIncomeCategories: [], // オリジナル収入項目
-    subscriptions: [], // [{id, name, amount, category, payType:'immediate'|'card', accountId, cardId, startDate, cycle, skippedDates:[]}] サブスク契約（v37・別計算はv38）
+    subscriptions: [], // [{id, name, amount, amountHistory:[{from, amount}], category, payType:'immediate'|'card', accountId, cardId, startDate, cycle, skippedDates:[]}] サブスク契約（v37・別計算はv38・金額履歴はv111）。amountは今日時点で有効な金額の写し
     paymentOrder: [],  // ['acc:<id>'|'card:<id>', ...] 支払い方法の表示順（v42）。空ならデフォルト順（カード→コード決済→現金→口座）
     openingDate: null, // 開始日。この日時点（前日終わり）の残高が初期残高。これより前の明細は取り込まない
     archivedPayments: { byAccount: {}, byCard: {}, other: 0 }, // 30日経過で履歴を捨てた支払いの累計（残高への影響は保持）
@@ -1122,6 +1122,62 @@ function dailyTotals(transactions) {
 // 詳細画面で削除した分は skippedDates に記録し、再生成しない。
 function subscriptions(s) { return Array.isArray(s.subscriptions) ? s.subscriptions : []; }
 
+// ---- サブスク金額履歴（v111） ----
+// amountHistory: [{from:'YYYY-MM-DD', amount}]（from昇順）。改定を複数件登録でき、
+// 生成・見通し・過去分候補まで請求日時点の金額を引く（1b）。
+// sub.amount は「今日時点で有効な金額」の写しとして維持し、旧バージョン端末が
+// 読んでも現在金額で動くようにする。
+function normalizeAmountHistory(history) {
+  if (!Array.isArray(history)) return null;
+  const byFrom = new Map();
+  for (const e of history) {
+    if (!e || typeof e.from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.from)) continue;
+    if (!(typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0)) continue;
+    byFrom.set(e.from, e.amount); // 同一fromは後勝ちで重複除去
+  }
+  if (!byFrom.size) return null;
+  return [...byFrom.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([from, amount]) => ({ from, amount }));
+}
+// 請求日時点で有効な金額。date以前で最後のエントリ、最初のfromより前は最初のエントリ。
+// 履歴がなければ sub.amount（旧データ）
+function subscriptionAmountForDate(sub, date) {
+  const history = normalizeAmountHistory(sub.amountHistory);
+  if (!history) return sub.amount;
+  let amount = history[0].amount;
+  for (const e of history) {
+    if (e.from > date) break;
+    amount = e.amount;
+  }
+  return amount;
+}
+// 履歴がなければ開始日・現在金額で種を作る（旧データの金額変更・移行用）
+function ensureAmountHistory(sub, today) {
+  const history = normalizeAmountHistory(sub.amountHistory);
+  if (history) { sub.amountHistory = history; return history; }
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(sub.startDate || '') ? sub.startDate : (today || '1970-01-01');
+  sub.amountHistory = [{ from, amount: sub.amount }];
+  return sub.amountHistory;
+}
+function syncSubscriptionAmount(sub, today) {
+  const amount = subscriptionAmountForDate(sub, today);
+  if (sub.amount === amount) return false;
+  sub.amount = amount;
+  return true;
+}
+// 未来分（date>today、未取消）の生成分を請求日時点の金額へ追随させる。
+// 支払い記録済み等で editTx が失敗した分は skippedPaid に数える
+function rewriteFutureSubscriptionTxs(s, sub, today) {
+  let updated = 0, skippedPaid = 0;
+  for (const t of s.transactions.filter(x => x.subscriptionId === sub.id && !x.cancelled && x.date > today)) {
+    const amount = subscriptionAmountForDate(sub, t.subscriptionDate || t.date);
+    if (t.amount === amount) continue;
+    try { editTx(s, t.id, { amount }); updated++; }
+    catch { skippedPaid++; }
+  }
+  return { updated, skippedPaid };
+}
+
 const SUB_HORIZON_MONTHS = 12;
 function subOccurrence(startDate, cycle, n) {
   const [y, m, d] = startDate.split('-').map(Number);
@@ -1152,16 +1208,17 @@ function subTxExists(s, subId, date) {
   return s.transactions.some(t => t.subscriptionId === subId && t.subscriptionDate === date);
 }
 function createSubTx(s, sub, date, today) {
+  const amount = subscriptionAmountForDate(sub, date); // 請求日時点の金額（v111）
   let t;
   if (date > today) {
     // 未来分は予定として生成する。支払予定は作らず、計算にも入れない（v38）
     t = tx(s, {
-      date, type: 'expense', category: sub.category, amount: sub.amount,
+      date, type: 'expense', category: sub.category, amount,
       accountId: sub.accountId ?? null, cardId: sub.cardId ?? null, memo: sub.name, planned: true,
     });
   } else {
     t = purchase(s, {
-      date, category: sub.category, amount: sub.amount,
+      date, category: sub.category, amount,
       accountId: sub.accountId ?? null, cardId: sub.cardId ?? null, memo: sub.name,
     });
   }
@@ -1190,6 +1247,7 @@ function ensureSubscriptionFuture(s, today) {
   for (const t of due) { activateSubTx(s, t); changed++; }
   const horizon = addMonthsStr(today, SUB_HORIZON_MONTHS);
   for (const sub of subscriptions(s)) {
+    if (syncSubscriptionAmount(sub, today)) changed++; // 改定日を過ぎたら現在金額の写しを切り替える
     const skipped = new Set(sub.skippedDates || []);
     for (const date of subscriptionDates(sub, horizon)) {
       if (date < today || skipped.has(date) || subTxExists(s, sub.id, date)) continue;
@@ -1207,7 +1265,9 @@ function subscriptionOutlook(s, today) {
   let total12 = 0, monthlyFixed = 0;
   const seen = new Set();
   for (const sub of subscriptions(s)) {
-    monthlyFixed += sub.cycle === 'yearly' ? sub.amount / 12 : sub.amount;
+    // 月あたり固定費は今日時点で有効な金額（未来の改定は先取りしない、2a）
+    const current = subscriptionAmountForDate(sub, today);
+    monthlyFixed += sub.cycle === 'yearly' ? current / 12 : current;
     const skipped = new Set(sub.skippedDates || []);
     // subscriptionDates は until 未満なので、12か月後のちょうどその日も含めるため1日先まで取る
     const until = new Date(Date.parse(horizon + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
@@ -1215,7 +1275,7 @@ function subscriptionOutlook(s, today) {
       if (date <= today || date > horizon || skipped.has(date)) continue;
       const t = s.transactions.find(x => x.subscriptionId === sub.id && x.subscriptionDate === date);
       if (t && t.cancelled) continue;
-      total12 += t ? t.amount : sub.amount;
+      total12 += t ? t.amount : subscriptionAmountForDate(sub, date);
       seen.add(`${sub.id}|${date}`);
     }
   }
@@ -1239,6 +1299,7 @@ function addSubscription(s, sub, today) {
     accountId: payType === 'immediate' ? (sub.accountId ?? null) : null,
     cardId: payType === 'card' ? (sub.cardId ?? null) : null,
     startDate: sub.startDate, cycle: sub.cycle === 'yearly' ? 'yearly' : 'monthly',
+    amountHistory: [{ from: sub.startDate, amount: sub.amount }],
     skippedDates: Array.isArray(sub.skippedDates) ? [...sub.skippedDates] : [],
   };
   s.subscriptions.push(rec);
@@ -1253,7 +1314,7 @@ function subscriptionPastCandidates(s, subId, today) {
   return subscriptionDates(sub, today)
     .filter(date => !skipped.has(date) && !subTxExists(s, sub.id, date))
     .map(date => ({
-      date, amount: sub.amount, category: sub.category,
+      date, amount: subscriptionAmountForDate(sub, date), category: sub.category,
       accountId: sub.accountId ?? null, cardId: sub.cardId ?? null,
       dueDate: sub.cardId && s.cards[sub.cardId] ? estimateDueDate(s.cards[sub.cardId], date) : null,
       beforeOpening: !!(s.openingDate && date < s.openingDate),
@@ -1326,18 +1387,35 @@ function deleteSubscriptionTxs(s, subId, txIds) {
   }
   return targets.length;
 }
-// 金額変更（3a）: まだ到来していない未来分だけ新しい金額に更新し、過去分・到来済み分はそのまま
-function updateSubscriptionAmount(s, subId, amount, today) {
+// 料金改定の登録（v111）: 改定日 effectiveDate（省略時はtoday）から新しい金額になる。
+// 改定日は今日以降のみ（3a）。今日を指定したら次の請求分から新金額で、
+// 過去分・今日の請求分はそのまま。改定は履歴に複数件持てる（1b）
+function updateSubscriptionAmount(s, subId, amount, today, effectiveDate = today) {
   const sub = subscriptions(s).find(x => x.id === subId);
   if (!sub) throw new Error('subscription not found');
-  sub.amount = amount;
-  let updated = 0, skippedPaid = 0;
-  for (const t of s.transactions.filter(x => x.subscriptionId === subId && !x.cancelled && x.date > today)) {
-    if (t.amount === amount) continue;
-    try { editTx(s, t.id, { amount }); updated++; }
-    catch { skippedPaid++; } // 支払い記録済みの未来分は変えられない
+  if (!effectiveDate || effectiveDate < today) throw new Error('effectiveDate before today');
+  const history = ensureAmountHistory(sub, today);
+  const existing = history.find(e => e.from === effectiveDate);
+  if (existing) existing.amount = amount;
+  else {
+    history.push({ from: effectiveDate, amount });
+    history.sort((a, b) => a.from.localeCompare(b.from));
   }
-  return { updated, skippedPaid };
+  syncSubscriptionAmount(sub, today);
+  return rewriteFutureSubscriptionTxs(s, sub, today);
+}
+// 未来の改定の取消（v111）: from>today のエントリだけ消せる。
+// 削除後に未来分を履歴ベースの金額へ書き換え直す
+function deleteSubscriptionRevision(s, subId, from, today) {
+  const sub = subscriptions(s).find(x => x.id === subId);
+  if (!sub) throw new Error('subscription not found');
+  if (!from || from <= today) throw new Error('revision not in future');
+  const history = ensureAmountHistory(sub, today);
+  const i = history.findIndex(e => e.from === from);
+  if (i < 0) throw new Error('revision not found');
+  history.splice(i, 1);
+  syncSubscriptionAmount(sub, today);
+  return rewriteFutureSubscriptionTxs(s, sub, today);
 }
 // 設定解除: deleteData=true なら生成済み支出も全部消す。false なら契約だけ消して支出は残す
 function cancelSubscription(s, subId, deleteData) {
@@ -1364,6 +1442,12 @@ function migrateSubscriptions(s, today) {
     if (sub.payType !== payType) { sub.payType = payType; changed++; }
     if (payType === 'card' && sub.accountId) { sub.accountId = null; changed++; }
     if (payType === 'immediate' && sub.cardId) { sub.cardId = null; changed++; }
+    // v111: 金額履歴。なければ開始日・現在金額で作り、既存は検証・昇順化・重複除去。
+    // amount は今日時点で有効な金額の写しに同期する（冪等）
+    const before = JSON.stringify(sub.amountHistory ?? null);
+    ensureAmountHistory(sub, today);
+    if (JSON.stringify(sub.amountHistory) !== before) changed++;
+    if (syncSubscriptionAmount(sub, today)) changed++;
   }
   // v38: v37で通常支出として生成済みの未来分を予定に変え、支払予定への寄与を取り除く。
   // 請求日が来れば ensureSubscriptionFuture が通常支出に戻す。到来済み分はそのまま
@@ -1490,7 +1574,7 @@ function migrateAll(s, today = new Date().toLocaleDateString('sv-SE')) {
   return migrateDuplicateIds(s) + migrateCategories(s) + migrateCards(s) + migrateSubscriptions(s, today) + normalizeCardScheduleSettings(s) + migratePaymentOrder(s) + migrateIncomeOrder(s) + mergeSchedules(s) + migratePaypayBalance(s) + migrateConfirmCashEmoney(s);
 }
 
-const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,cancelSubscription,subscriptionOutlook,estimateDueDate};
+const L={EXPENSE_CATEGORIES,expenseCategories,originalExpenseCategories,addExpenseCategory,deleteExpenseCategory,renameExpenseCategory,incomeCategories,originalIncomeCategories,addIncomeCategory,deleteIncomeCategory,renameIncomeCategory,INCOME_CATEGORIES,MAX_CARDS,OTHER_DESTINATION_ID,incomeDestinations,incomeDestinationOrder,moveIncomeDestination,paymentMethods,movePaymentMethod,salarySources,salarySourceName,renameSalarySource,renameEmoneyAccount,dailyTotals,createState,addAccount,addCard,cardInUse,renameCard,setCardDebitAccount,deleteCard,addInitialLiability,purchase,suicaCharge,emoneyCharge,income,transfer,investBuy,investSell,recordPayment,undoPayment,prunePayments,cancelTx,deleteSchedule,editTx,accountBalance,cardPayable,netWorth,usableBalance,monthlySummary,planImport,applyImport,migrateAll,subscriptions,ensureSubscriptionFuture,addSubscription,subscriptionPastCandidates,addSubscriptionPast,deleteSubscriptionTxs,updateSubscriptionAmount,deleteSubscriptionRevision,cancelSubscription,subscriptionOutlook,estimateDueDate};
 // ダブルタップ・ピンチ拡大を止める（iOS Safariはuser-scalable=noを無視する場合があるためgesture系も抑止）
 for(const ev of ['gesturestart','gesturechange','gestureend']) document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
@@ -1520,7 +1604,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/23 08:06'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/30 00:18'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1831,6 +1915,13 @@ const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居�
 function subMethodName(sub){
   return sub.cardId?`カード払い（${s.cards[sub.cardId]?.name||'カード'}）`:`即時払い（${s.accounts[sub.accountId]?.name||''}）`;
 }
+function subDateLabel(date){ // '2027-04-01' → '2027/4/1'
+  const [y,m,d]=date.split('-').map(Number);
+  return `${y}/${m}/${d}`;
+}
+function subAmountHistory(sub){
+  return Array.isArray(sub.amountHistory)?[...sub.amountHistory].sort((a,b)=>a.from.localeCompare(b.from)):[];
+}
 function subPastImpact(c){
   const ym=c.date.slice(0,7).replace('-','年')+'月';
   const base=`追加すると、${ym}の支出（${esc(c.category)}）が${yen(c.amount)}増え、`;
@@ -1883,13 +1974,19 @@ function renderSubscriptions(){
     const txs=s.transactions.filter(t=>t.subscriptionId===sub.id)
       .sort((a,b)=>(a.subscriptionDate||a.date).localeCompare(b.subscriptionDate||b.date));
     const next=txs.find(t=>!t.cancelled&&(t.subscriptionDate||t.date)>=today());
-    let html=`<div class="row"><span><b>${esc(sub.name)}</b> <small>${yen(sub.amount)}／${sub.cycle==='yearly'?'毎年':'毎月'}・${esc(sub.category)}・${esc(subMethodName(sub))}・開始 ${esc(sub.startDate)}${next?`・次回 ${esc(next.subscriptionDate||next.date)}`:''}</small></span>`
+    const nextRevision=subAmountHistory(sub).find(e=>e.from>today());
+    let html=`<div class="row"><span><b>${esc(sub.name)}</b> <small>${yen(sub.amount)}／${sub.cycle==='yearly'?'毎年':'毎月'}・${esc(sub.category)}・${esc(subMethodName(sub))}・開始 ${esc(sub.startDate)}${next?`・次回 ${esc(next.subscriptionDate||next.date)}`:''}${nextRevision?`・${subDateLabel(nextRevision.from)}から${yen(nextRevision.amount)}`:''}</small></span>`
       +`<span><a href="#" data-sub-detail="${esc(sub.id)}">${subDetailId===sub.id?'閉じる':'詳細'}</a> <a href="#" data-sub-cancel="${esc(sub.id)}">解除</a></span></div>`;
     if(subDetailId===sub.id){
+      const history=subAmountHistory(sub);
       html+=`<div class="sub-detail">
-        <label>金額（円）。変えると、まだ来ていない未来分だけ新しい金額になる</label>
+        <label>金額（円）と改定日。改定日以降の未来分だけ新しい金額になる（過去分・今日の請求分はそのまま）</label>
         <input type="number" inputmode="numeric" min="1" data-sub-amount="${esc(sub.id)}" value="${sub.amount}">
+        <label>改定日</label>
+        <input type="date" data-sub-amount-date="${esc(sub.id)}" value="${today()}" min="${today()}">
         <button class="sub" data-sub-amount-save="${esc(sub.id)}">金額を変更する</button>
+        <p style="font-size:14px"><b>金額の履歴</b></p>
+        ${history.length?history.map(e=>`<div class="row"><span>${subDateLabel(e.from)}から ${yen(e.amount)}</span>${e.from>today()?`<button class="sub" data-sub-revision-del="${esc(sub.id)}|${esc(e.from)}">取消</button>`:''}</div>`).join(''):'<small>なし</small>'}
         <p style="font-size:14px"><b>生成された分（${txs.length}件）</b></p>
         ${txs.length?txs.map(t=>`<label class="sub-check"><input type="checkbox" data-sub-tx="${esc(t.id)}"><span>${esc(t.subscriptionDate||t.date)}分 ${yen(t.amount)}${t.cancelled?'（取消済み）':t.planned?'（予定）':''}<div class="meta"><small>${esc(t.category||'')}・${esc(t.cardId?s.cards[t.cardId]?.name||'カード':s.accounts[t.accountId]?.name||'')}</small></div></span></label>`).join(''):'<small>なし</small>'}
         <div class="sub-tools">
@@ -1923,9 +2020,24 @@ function renderSubscriptions(){
     const input=document.querySelectorAll('[data-sub-amount]')[0];
     const amount=parseInt(input.value,10);
     if(!(amount>0)){toast('金額を入れて');return;}
-    const r=L.updateSubscriptionAmount(s,b.dataset.subAmountSave,amount,today());
+    const dateInput=document.querySelectorAll('[data-sub-amount-date]')[0];
+    const effectiveDate=dateInput?dateInput.value:today();
+    if(!effectiveDate||effectiveDate<today()){toast('改定日は今日以降で入れて');return;}
+    let r;
+    try{ r=L.updateSubscriptionAmount(s,b.dataset.subAmountSave,amount,today(),effectiveDate); }
+    catch(e){ toast('改定日は今日以降で入れて'); return; }
     save(); render();
-    toast(`未来分${r.updated}件を新しい金額にした${r.skippedPaid?`（支払い記録済み${r.skippedPaid}件は変更できなかった）`:''}`);
+    toast(effectiveDate>today()
+      ? `${subDateLabel(effectiveDate)}からの改定を登録した（未来分${r.updated}件を新しい金額にした）${r.skippedPaid?`（支払い記録済み${r.skippedPaid}件は変更できなかった）`:''}`
+      : `未来分${r.updated}件を新しい金額にした${r.skippedPaid?`（支払い記録済み${r.skippedPaid}件は変更できなかった）`:''}`);
+  });
+  document.querySelectorAll('[data-sub-revision-del]').forEach(b=>b.onclick=()=>{
+    const [subId,from]=b.dataset.subRevisionDel.split('|');
+    let r;
+    try{ r=L.deleteSubscriptionRevision(s,subId,from,today()); }
+    catch(e){ toast('その改定は取消できない'); return; }
+    save(); render();
+    toast(`${subDateLabel(from)}からの改定を取り消した（未来分${r.updated}件を元の金額に戻した）${r.skippedPaid?`（支払い記録済み${r.skippedPaid}件は変更できなかった）`:''}`);
   });
   const boxes=()=>[...document.querySelectorAll('[data-sub-tx]')];
   document.querySelectorAll('[data-sub-sel-all]').forEach(b=>b.onclick=()=>boxes().forEach(c=>c.checked=true));
@@ -2303,22 +2415,23 @@ function renderList(){
     const barColor=s.categoryColors?.[t.category]||CAT_COLORS[t.category]||'#8B8D98';
     return head+`<div class="tx" style="border-bottom:3px solid ${barColor};${t.cancelled?'opacity:.4':''}"><span>${esc(name)} ${t.memo?`<small>${esc(t.memo)}</small>`:''}<div class="meta">${byAmount?t.date.slice(5).replace('-','/')+' ':''}${esc(method||'')} ${t.planned?'予定<small>（請求日まで対象外）</small>':t.status==='unconfirmed'?'未確定':''}${t.cancelled?' 取消済み':''}</div></span><span class="${sign==='+'?'pos':'neg'}">${sign}${yen(t.amount)} ${t.cancelled?'':`<a href="#" data-edit="${t.id}">編集</a> <a href="#" data-cancel="${t.id}">取消</a>`}</span></div>`;
   }).join(''):'<small>この月の記録なし</small>';
+  // innerHTML+= は既存ノードを作り直して onclick を消すため、追記は insertAdjacentHTML で行う
   if(allTxs.some(t=>t.cancelled)){
-    $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-cancelled" style="display:block;width:100%;margin-top:14px">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`;
+    $('txlist').insertAdjacentHTML('beforeend',`<button type="button" class="sub" id="toggle-cancelled" style="display:block;width:100%;margin-top:14px">${showCancelled?'取消済みを隠す':'取消済みを表示'}</button>`);
     $('toggle-cancelled').onclick=()=>{ showCancelled=!showCancelled; renderList(); };
   }
-  $('txlist').innerHTML+=`<button type="button" class="sub" id="toggle-breakdown-history" style="display:block;width:100%;margin-top:10px">${breakdownHistoryOpen?'内訳の履歴を閉じる':'内訳の履歴を見る'}</button>`;
+  $('txlist').insertAdjacentHTML('beforeend',`<button type="button" class="sub" id="toggle-breakdown-history" style="display:block;width:100%;margin-top:10px">${breakdownHistoryOpen?'内訳の履歴を閉じる':'内訳の履歴を見る'}</button>`);
   $('toggle-breakdown-history').onclick=()=>{ breakdownHistoryOpen=!breakdownHistoryOpen; renderList(); };
   if(breakdownHistoryOpen){
     const months=[...new Set(s.transactions.filter(t=>!t.cancelled&&!t.planned).map(t=>t.date.slice(0,7)))].sort().reverse();
     const rows=(obj,sign,total)=>Object.entries(obj||{}).sort((a,b)=>b[1]-a[1])
       .map(([c,v])=>`<div class="row"><span><small>　${esc(c)}</small></span><span style="display:flex;gap:12px;align-items:baseline"><span style="min-width:52px;text-align:right;color:var(--muted);font-size:13px">${total?(v/total*100).toFixed(1):'0.0'}%</span><span class="${sign==='+'?'pos':'neg'}" style="min-width:84px;text-align:right">${sign}${yen(v)}</span></span></div>`).join('');
-    $('txlist').innerHTML+=months.length?months.map(m=>{
+    $('txlist').insertAdjacentHTML('beforeend',months.length?months.map(m=>{
       const sum=L.monthlySummary(s,m);
       const [yy,mm]=m.split('-').map(Number);
       return `<div class="day-head"><span>${yy}年${mm}月</span><span><span class="neg">-${yen(sum.expense)}</span>　<span class="pos">+${yen(sum.income)}</span></span></div>`
         +rows(sum.byCategory,'-',sum.expense)+rows(sum.incomeByCategory,'+',sum.income);
-    }).join(''):'<small>記録なし</small>';
+    }).join(''):'<small>記録なし</small>');
   }
   document.querySelectorAll('[data-edit]').forEach(a=>a.onclick=e=>{
     e.preventDefault();
