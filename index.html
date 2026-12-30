@@ -104,7 +104,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
 </style>
 </head>
 <body>
-<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v113</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
+<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v114</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -377,7 +377,7 @@ let seq = 0;
 const uid = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 8)}`; // 再起動で連番が戻っても重複しない
 
 // 費目・収入種類の正はここ1か所。UIの選択肢・移行・集計はすべてこれを参照する
-const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '経費', '証券口座へ', 'その他', '誤差脱漏'];
+const EXPENSE_CATEGORIES = ['食', '交通', '趣味', '住居・光熱・通信', '医療', '衣服・美容', '交際', '経費', '投資', '証券口座へ', 'その他', '誤差脱漏'];
 const INCOME_CATEGORIES = ['給与', '割り勘', 'お小遣い', '証券口座から', 'その他', '誤差脱漏'];
 
 // 自分で足した項目は「オリジナル支出項目／オリジナル収入項目」として標準項目と区別して保持する。
@@ -1633,7 +1633,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/30 09:03'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/30 09:13'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1954,7 +1954,7 @@ let showCancelled=false;
 let breakdownHistoryOpen=false;
 let listSort="new";
 // 費目の色: 色相環の正7角形を基に調整（食4° 交通61.4° 趣味106.9° 住居170.3° 医療221.7° 衣服273.1° 交際318.6°）
-const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居・光熱・通信':'#2CDDC0','医療':'#2C62DD','衣服・美容':'#8E2CDD','交際':'#DD2CA6'};
+const CAT_COLORS={'食':'#DD382C','交通':'#D9DD2C','趣味':'#53DD2C','住居・光熱・通信':'#2CDDC0','医療':'#2C62DD','衣服・美容':'#8E2CDD','交際':'#DD2CA6','投資':'#2CA6DD'};
 function subMethodName(sub){
   return sub.cardId?`カード払い（${s.cards[sub.cardId]?.name||'カード'}）`:`即時払い（${s.accounts[sub.accountId]?.name||''}）`;
 }
