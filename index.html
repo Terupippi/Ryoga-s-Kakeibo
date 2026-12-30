@@ -80,6 +80,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .sub-check{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
 .sub-check input{width:auto;margin-top:3px}
 .sub-detail{border-top:1px solid var(--border);padding:10px 0}
+.sub-row{align-items:flex-start;gap:12px}
+.sub-info{min-width:0;line-height:1.55}
+.sub-actions{display:flex;flex-direction:column;flex:none;text-align:right}
+.sub-actions a{white-space:nowrap;padding:6px 2px}
 .settings-menu button{display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--text);border:1px solid var(--border);text-align:left}
 .settings-menu button span:last-child{color:var(--muted)}
 .breadcrumb{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:15px}
@@ -100,7 +104,7 @@ header{display:block}.header-top{display:flex;justify-content:space-between;alig
 </style>
 </head>
 <body>
-<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v112</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
+<header><div class="header-top"><h1>家ケィ簿</h1><div class="theme-switch"><span class="icon icon-sun" aria-hidden="true">☀</span><button type="button" id="theme-toggle" role="switch" aria-label="ダークモード"></button><span class="icon icon-moon" aria-hidden="true">☾</span></div></div><div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="version" style="margin-left:0">v113</span><button type="button" id="update-btn" class="update-btn" style="margin-left:0">アップデート</button><span id="last-updated" class="last-updated" style="margin-left:0" title="最終アップデート"></span></div></header>
 <main>
 <section id="home" class="on">
   <div class="card"><div class="label">管理対象の純資産（投資保有分を除く）</div><div class="big" id="networth">0</div></div>
@@ -1629,7 +1633,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',3500); }
-const BUILD_TIME='12/30 08:53'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
+const BUILD_TIME='12/30 09:03'; // ビルド時刻（日本時間）。Last-Modifiedが取れないときの控え
 function formatLastUpdated(d){
   const pad=n=>String(n).padStart(2,'0');
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -2013,9 +2017,16 @@ function renderSubscriptions(){
     const txs=s.transactions.filter(t=>t.subscriptionId===sub.id)
       .sort((a,b)=>(a.subscriptionDate||a.date).localeCompare(b.subscriptionDate||b.date));
     const next=txs.find(t=>!t.cancelled&&(t.subscriptionDate||t.date)>=today());
-    const nextRevision=subAmountHistory(sub).find(e=>e.from>today());
-    let html=`<div class="row"><span><b>${esc(sub.name)}</b> <small>${yen(sub.amount)}／${sub.cycle==='yearly'?'毎年':'毎月'}・${esc(sub.category)}・${esc(subMethodName(sub))}・開始 ${esc(sub.startDate)}${next?`・次回 ${esc(next.subscriptionDate||next.date)}`:''}${nextRevision?`・${subDateLabel(nextRevision.from)}から${yen(nextRevision.amount)}`:''}</small></span>`
-      +`<span><a href="#" data-sub-detail="${esc(sub.id)}">${subDetailId===sub.id?'閉じる':'詳細'}</a> <a href="#" data-sub-cancel="${esc(sub.id)}">解除</a></span></div>`;
+    const hist=subAmountHistory(sub);
+    // 次回改定の併記は実際に金額が変わる改定だけ（初期エントリ・同額エントリは出さない）
+    const nextRevision=hist.find((e,i)=>e.from>today()&&i>0&&e.amount!==hist[i-1].amount);
+    let html=`<div class="row sub-row"><div class="sub-info"><div><b>${esc(sub.name)}</b></div>`
+      +`<div><small>${yen(sub.amount)}／${sub.cycle==='yearly'?'毎年':'毎月'}・${esc(sub.category)}</small></div>`
+      +`<div><small>${esc(subMethodName(sub))}</small></div>`
+      +`<div><small>開始 ${esc(sub.startDate)}${next?`・次回 ${esc(next.subscriptionDate||next.date)}`:''}</small></div>`
+      +(nextRevision?`<div><small>${subDateLabel(nextRevision.from)}から${yen(nextRevision.amount)}</small></div>`:'')
+      +`</div>`
+      +`<div class="sub-actions"><a href="#" data-sub-detail="${esc(sub.id)}">${subDetailId===sub.id?'閉じる':'詳細'}</a><a href="#" data-sub-cancel="${esc(sub.id)}">解除</a></div></div>`;
     if(subDetailId===sub.id){
       const history=subAmountHistory(sub);
       html+=`<div class="sub-detail">
